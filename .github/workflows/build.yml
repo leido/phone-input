@@ -159,8 +159,11 @@ jobs:
           [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
           NAME="PhoneInputPC-${VERSION}-${{ matrix.name }}"
           if [[ "${{ matrix.name }}" == windows-* ]]; then
-            cp "$BIN" "out/phone-input-pc.exe"
-            (cd out && zip -q "../$NAME.zip" phone-input-pc.exe)
+            mkdir -p "$NAME"
+            cp "$BIN" "$NAME/phone-input-pc.exe"
+            cp LICENSE "$NAME/COPYING.GPL-3.0"
+            cp nectarlink/LICENSES/MPL-2.0.txt "$NAME/LICENSE.MPL-2.0"
+            tar czf "$NAME.tar.gz" "$NAME"
           elif [[ "${{ matrix.name }}" == linux-* ]]; then
             mkdir -p "$NAME"
             cp "$BIN" "$NAME/phone-input-pc"
@@ -178,7 +181,7 @@ jobs:
             cp nectarlink/LICENSES/MPL-2.0.txt "$NAME/LICENSE.MPL-2.0"
             tar czf "$NAME.tar.gz" "$NAME"
           fi
-          mv *.tar.gz *.zip *.deb out/ 2>/dev/null || true
+          mv *.tar.gz *.deb out/ 2>/dev/null || true
           cd out && shasum -a 256 * > SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
