@@ -179,6 +179,13 @@ impl Platform for InputPlatform {
         r
     }
 
+    fn set_clipboard(&self, text: &str) -> Result<(), String> {
+        let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            *guard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        }
+        guard.as_mut().expect("just set").set_text(text.to_owned()).map_err(|e| e.to_string())
+    }
 }
 
 impl InputPlatform {
@@ -196,15 +203,6 @@ impl InputPlatform {
             RemoteInput::Gesture { gesture } => self.injector.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture),
             other => self.injector.lock().unwrap_or_else(|e| e.into_inner()).apply(other),
         }
-    }
-
-    fn set_clipboard(&self, text: &str) -> Result<(), String> {
-        let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.is_none() {
-            *guard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
-        }
-        let clipboard = guard.as_mut().expect("just set");
-        clipboard.set_text(text.to_owned()).map_err(|e| e.to_string())
     }
 }
 
