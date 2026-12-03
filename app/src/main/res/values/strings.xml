@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="app_name">Phone Input</string>
+
+    <!-- Control: status strip -->
+    <string name="status_waiting_approval">Waiting for the PC…</string>
+    <string name="status_rtt_ms">%1$d ms</string>
+    <string name="action_switch_device">Switch computer</string>
+    <string name="action_settings">Settings</string>
+
+    <!-- Control: pad -->
+    <string name="a11y_pad">Touchpad. Drag with one finger to move the pointer, tap to click, two fingers to right-click or scroll.</string>
+    <string name="pad_hint">Drag to move · tap to click · two fingers to right-click or scroll · double-tap and hold to drag</string>
+
+    <!-- Keyboard -->
+    <string name="fab_keyboard">Open keyboard</string>
+    <string name="action_close_keyboard">Close the keyboard</string>
+    <string name="action_back_to_computers">Back to the computer list</string>
+    <string name="type_placeholder">Type on %1$s…</string>
+    <string name="type_a11y">Typing field for %1$s</string>
+    <string name="modifier_hint">Tap to lock; the next key uses it</string>
+    <string name="a11y_modifier_latched">%1$s locked for the next key</string>
+    <string name="keys_next_page">More keys</string>
+
+    <!-- Banners -->
+    <string name="banner_denied_title">Allow control on %1$s</string>
+    <string name="banner_denied_text">Tap Allow in the NectarLink prompt on %1$s, or turn on “Remote mouse, keyboard &amp; Deck” in its Settings › Devices.</string>
+    <string name="banner_offline">%1$s is not connected</string>
+    <string name="banner_unsupported">Update NectarLink on %1$s to control it from this phone</string>
+    <string name="action_wake">Wake</string>
+    <string name="wake_waking">Waking %1$s…</string>
+    <string name="wake_timeout">%1$s didn\'t answer. Check that Wake-on-LAN is on for it.</string>
+    <string name="action_switch_computer">Switch computer</string>
+
+    <!-- Connect -->
+    <string name="connect_title">Choose a computer</string>
+    <string name="connect_empty">No computer paired yet</string>
+    <string name="connect_add">Add a computer</string>
+    <string name="connect_add_hint">Scan the PC\'s QR code with your camera, or paste its pairing link below</string>
+    <string name="connect_pair_link">Pairing link</string>
+    <string name="connect_pair">Pair</string>
+    <string name="connect_scan">Scan QR</string>
+    <string name="scan_hint">Point the camera at the QR code on the PC\'s screen</string>
+    <string name="camera_permission_needed">The camera is needed to scan the pairing QR code. You can paste the pairing link instead.</string>
+    <string name="action_allow_camera">Allow camera</string>
+    <string name="connect_pairing">Pairing…</string>
+    <string name="connect_pair_failed">Pairing failed: %1$s</string>
+    <string name="connect_paired">Paired with %1$s</string>
+    <string name="pair_error_timeout">the PC didn\'t answer. Check that both are on the same Wi-Fi, that the local network is allowed, and that the PC\'s QR code is still on screen.</string>
+    <string name="pair_error_not_pairing">the PC has left pairing mode. Open its QR code again and scan it afresh.</string>
+    <string name="pair_error_unreachable">the PC can\'t be reached on this network.</string>
+    <string name="pair_error_bad_link">that isn\'t a NectarLink pairing link.</string>
+    <string name="connect_online">Online</string>
+    <string name="connect_connecting">Connecting…</string>
+    <string name="connect_offline">Offline</string>
+    <string name="connect_wakeable">Offline · can wake</string>
+    <string name="connect_starting">Starting…</string>
+    <string name="local_network_title">Reach your PC on this network</string>
+    <string name="local_network_text">Android asks before an app talks to devices on your network. Without it, pairing and control time out.</string>
+    <string name="local_network_allow">Allow</string>
+    <string name="local_network_settings">Open app settings</string>
+    <string name="connect_failed">The core couldn\'t start: %1$s</string>
+    <string name="connect_unpair">Unpair</string>
+    <string name="connect_unpair_confirm">Forget %1$s? You\'ll have to pair again to control it.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_forget">Forget</string>
+    <string name="connect_auto">With one computer online, the app opens straight on the pad</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_touchpad_speed">Touchpad speed</string>
+    <string name="settings_touchpad_speed_desc">0.5× – 2.5×</string>
+    <string name="settings_handedness">Handedness</string>
+    <string name="settings_handedness_desc">Mirrors the keyboard button and the key rows</string>
+    <string name="settings_handedness_right">Right hand</string>
+    <string name="settings_handedness_left">Left hand</string>
+    <string name="settings_paste_text">Send by paste</string>
+    <string name="settings_paste_text_desc">Puts the text on the PC\'s clipboard and presses paste: every character arrives. Off: typed key by key, for apps that refuse paste.</string>
+    <string name="settings_haptics">Haptic feedback</string>
+    <string name="settings_keep_awake">Keep the screen on while in use</string>
+    <string name="settings_keep_awake_desc">For 10 minutes after the last touch</string>
+    <string name="settings_edge_protection">Edge protection margin</string>
+    <string name="settings_edge_protection_desc">Keeps the pad\'s touch area out of the system back-gesture strip. Off by default: the pad already opts out of that gesture.</string>
+    <string name="help_title">Help</string>
+    <string name="about_title">About &amp; licenses</string>
+    <string name="help_pairing_title">Pairing</string>
+    <string name="help_pairing_body">On the PC, start Phone Input for PC (or NectarLink) and show its pairing QR code, then scan it under “Add a computer”. Both must be on the same network and the phone must be allowed to reach the local network.</string>
+    <string name="help_touchpad_title">Touchpad</string>
+    <string name="help_touchpad_body">Drag with one finger to move the pointer. Tap: left click. Tap with two fingers: right click. Drag two fingers: scroll. Spread or pinch two fingers: zoom. To drag, tap, then within a moment touch again, rest briefly and move. Three fingers up/down: Task view / desktop; three fingers left/right: switch apps; four fingers left/right: switch desktops (the last ones need the PC\'s support).</string>
+    <string name="help_keyboard_title">Keyboard</string>
+    <string name="help_keyboard_body">The button at the pad\'s corner opens the keyboard; its own hide button, or the back arrow, closes it. Tap Ctrl, Alt, Shift or Win to lock it for the next key (Ctrl, then t: Ctrl+T). Backspace in an empty field deletes on the PC. Enter sits at the end of the bottom row. The back arrow returns to the computer list.</string>
+    <string name="help_paste_title">Sending text</string>
+    <string name="help_paste_body">The field only buffers. 发送 puts the text on the PC\'s clipboard and presses paste (every character arrives); with “Send by paste” off in Settings it is typed key by key instead.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_text">Phone Input %1$s · built on NectarLink · GPL-3.0-or-later</string>
+    <string name="settings_back">Back</string>
+
+    <string name="value_times">%1$s×</string>
+</resources>

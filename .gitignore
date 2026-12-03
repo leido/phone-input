@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+nectarlink/target/
+app/build/
+feature/build/
+build-core.log
+
+# real-device screenshots, logs
+build-pc*.log
+*.log
+docs/mockups/preview/device-*.png
+
+# Rust build output
+target/

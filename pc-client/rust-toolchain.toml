@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[toolchain]
+# The NectarLink core this links to is built and tested on this release.
+channel = "1.100.0"
+profile = "minimal"

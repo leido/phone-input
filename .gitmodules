@@ -1,0 +1,4 @@
+[submodule "nectarlink"]
+	path = nectarlink
+	url = https://github.com/thtbee/nectarlink
+	branch = main

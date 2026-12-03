@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "phone-input-pc"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+description = "The PC side of Phone Input: takes touchpad and keyboard input from the phone over NectarLink's protocol"
+publish = false
+
+[[bin]]
+name = "phone-input-pc"
+path = "src/main.rs"
+
+[dependencies]
+# The NectarLink core, as a library (MPL-2.0): identity, pairing, QUIC, the remote-input service.
+nectarlink-core = { path = "../nectarlink/core/nectarlink-core" }
+nectarlink-protocol = { path = "../nectarlink/core/nectarlink-protocol" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+hostname = "0.4"
+dirs = "6"
+arboard = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# /dev/uinput: works on every compositor (X11, Wayland) without a portal prompt.
+evdev = "0.13"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# Windows and macOS: the platform's own input APIs.
+enigo = { version = "0.3", default-features = false }
+
+# The core's mDNS lookup with a fix NectarLink carries locally, until upstream has it.
+[patch.crates-io]
+iroh-mdns-address-lookup = { path = "../nectarlink/third_party/iroh-mdns-address-lookup" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

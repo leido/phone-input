@@ -1,0 +1,24 @@
+Phone Input — open-source notices
+
+Phone Input is free software, licensed under the GNU General Public License,
+version 3 or later (LICENSE-GPL-3.0.txt). Source code:
+https://github.com/leido/phone-input
+
+Derived from NectarLink — https://github.com/thtbee/nectarlink
+  Copyright (c) Bee / thtbee and contributors.
+  Android app code (touchpad gestures, typing diff, keep-awake, key protector,
+  QR scanner): GNU GPL v3 or later (the same license as this app).
+  Rust core (nectarlink-core, nectarlink-protocol, nectarlink-ffi, used as a
+  library): Mozilla Public License 2.0 (LICENSE-MPL-2.0.txt).
+
+Third-party libraries (all used as libraries; their own licenses apply):
+  AndroidX, Jetpack Compose, Material Components, CameraX, DataStore,
+  Navigation, Lifecycle — Apache License 2.0
+  Kotlin, kotlinx.coroutines, kotlinx.serialization — Apache License 2.0
+  ZXing core — Apache License 2.0
+  JNA (Java Native Access) — Apache License 2.0 OR LGPL-2.1-or-later
+  iroh, quinn, rustls and the other crates inside the Rust core — MIT or
+  Apache License 2.0; see NectarLink's LICENSES and Cargo files.
+
+The GPL text below is the license of this application. The MPL text is the
+license of the Rust core it links to.

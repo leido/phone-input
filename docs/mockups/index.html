@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone Input — 视觉稿 v0.2</title>
+<style>
+  /* ---- Tokens: Honey seed (from nectarlink Tokens.kt), light & dark ---- */
+  :root, [data-theme="dark"] {
+    --primary:#FFB95F; --on-primary:#4A2800; --primary-container:#693C00; --on-primary-container:#FFDDB8;
+    --secondary-container:#574330; --on-secondary-container:#F3E0CB;
+    --surface:#17130E; --surface-container-low:#120E0A; --surface-container:#241F1A;
+    --surface-container-high:#2E2924; --surface-container-highest:#39342E;
+    --on-surface:#EBE1D9; --on-surface-variant:#D5C3B5; --outline:#9E8E81; --outline-variant:#51453A;
+    --error:#FFB4AB; --error-container:#93000A; --on-error-container:#FFDAD6;
+    --page-bg:#0B0906; --frame:#2a2622; --ime-bg:#1d1a16; --ime-key:#2d2925; --ime-key-text:#ebe1d9;
+    --shadow:0 20px 60px rgba(0,0,0,.6);
+    --diagram-bg:#120F0C;
+  }
+  [data-theme="light"] {
+    --primary:#8A5100; --on-primary:#FFFFFF; --primary-container:#FFDDB8; --on-primary-container:#2C1600;
+    --secondary-container:#F3E0CB; --on-secondary-container:#261A0C;
+    --surface:#FFF8F3; --surface-container-low:#FBF2EB; --surface-container:#F5ECE4;
+    --surface-container-high:#EFE6DE; --surface-container-highest:#E9E1D9;
+    --on-surface:#1F1B16; --on-surface-variant:#51453A; --outline:#837468; --outline-variant:#D5C3B5;
+    --error:#BA1A1A; --error-container:#FFDAD6; --on-error-container:#410002;
+    --page-bg:#ECE6DF; --frame:#d9d2c9; --ime-bg:#F1EBE4; --ime-key:#FFFFFF; --ime-key-text:#1F1B16;
+    --shadow:0 20px 60px rgba(60,40,10,.18);
+    --diagram-bg:#FBF6F0;
+  }
+
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--page-bg); color:var(--on-surface);
+    font-family: "Figtree","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased; transition:background .3s,color .3s; }
+  body { padding:28px 32px 60px; }
+
+  header { display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin-bottom:22px; }
+  header h1 { font-size:22px; font-weight:600; margin:0; letter-spacing:.2px; }
+  header h1 small { font-weight:400; color:var(--on-surface-variant); margin-left:10px; font-size:14px; }
+  .controls { display:flex; gap:18px; align-items:center; margin-left:auto; flex-wrap:wrap; }
+  .seg { display:inline-flex; background:var(--surface-container); border-radius:999px; padding:3px; gap:2px; }
+  .seg button { border:0; background:transparent; color:var(--on-surface-variant); font:inherit; font-size:13px;
+    padding:6px 14px; border-radius:999px; cursor:pointer; transition:all .15s; }
+  .seg button.on { background:var(--surface-container-highest); color:var(--on-surface); font-weight:600; }
+  .seg button:hover { color:var(--on-surface); }
+
+  .intro { color:var(--on-surface-variant); font-size:14px; line-height:1.7; max-width:960px; margin:0 0 24px; }
+  .intro b { color:var(--on-surface); font-weight:600; }
+
+  .grid { display:flex; gap:36px; flex-wrap:wrap; align-items:flex-start; }
+  .figure { display:flex; flex-direction:column; gap:12px; }
+  .figure figcaption { font-size:13px; color:var(--on-surface-variant); max-width:380px; line-height:1.6; }
+  .figure figcaption b { color:var(--on-surface); font-weight:600; display:block; margin-bottom:3px; font-size:14px; }
+  .figure.wide { width:100%; }
+  .figure.wide figcaption { max-width:1100px; }
+
+  /* ---- Phone frame (360 x 740 dp) ---- */
+  .phone { width:360px; height:740px; border-radius:44px; background:var(--frame); padding:10px;
+    box-shadow:var(--shadow); position:relative; flex:none; }
+  .screen { width:100%; height:100%; border-radius:36px; overflow:hidden; background:var(--surface);
+    position:relative; display:flex; flex-direction:column; }
+  .statusbar { height:28px; display:flex; align-items:center; justify-content:space-between; padding:0 22px;
+    font-size:12px; color:var(--on-surface); font-weight:600; flex:none; }
+  .statusbar .icons { display:flex; gap:5px; align-items:center; }
+  .statusbar .icons i { display:inline-block; width:14px; height:10px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
+  .statusbar .icons i.batt::after { content:""; position:absolute; left:1.5px; top:1.5px; bottom:1.5px; width:8px; background:currentColor; border-radius:1px; }
+  .statusbar .icons i.sig { width:12px; height:10px; border:0;
+    background:linear-gradient(90deg,currentColor 0 25%,transparent 25% 35%,currentColor 35% 55%,transparent 55% 65%,currentColor 65% 85%,transparent 85%); }
+  .navbar { height:20px; flex:none; display:flex; align-items:center; justify-content:center; }
+  .navbar::after { content:""; width:120px; height:4px; border-radius:2px; background:var(--on-surface); opacity:.35; }
+
+  .t-title-md { font-size:16px; font-weight:500; line-height:24px; }
+  .muted { color:var(--on-surface-variant); }
+
+  /* ---- Status strip ---- */
+  .strip { height:48px; flex:none; display:flex; align-items:center; padding:0 8px 0 16px; gap:10px; }
+  .strip .dot { width:10px; height:10px; border-radius:50%; background:var(--primary); flex:none; }
+  .strip .dot.off { background:var(--outline); }
+  .strip .rtt { font-size:12px; color:var(--on-surface-variant); display:flex; align-items:center; gap:4px; }
+  .strip .rtt .bars { display:inline-flex; gap:2px; align-items:flex-end; height:10px; }
+  .strip .rtt .bars i { width:3px; background:var(--primary); border-radius:1px; }
+  .strip .rtt .bars i:nth-child(1){height:4px}.strip .rtt .bars i:nth-child(2){height:7px}.strip .rtt .bars i:nth-child(3){height:10px}
+  .strip .spacer { flex:1; }
+  .icon-btn { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--on-surface-variant); }
+  .icon-btn svg { width:22px; height:22px; }
+  .strip .zone { position:absolute; left:0; top:0; bottom:0; width:22px; border-right:1.5px dashed color-mix(in srgb,var(--primary) 55%,transparent); }
+  .strip .zone.r { left:auto; right:0; border-right:0; border-left:1.5px dashed color-mix(in srgb,var(--primary) 55%,transparent); }
+  .strip { position:relative; }
+
+  /* ---- Pad ---- */
+  .pad-wrap { flex:1; padding:0 8px; display:flex; min-height:0; position:relative; }
+  .pad { flex:1; border-radius:28px; background:var(--surface-container-high);
+    border:1px solid var(--outline-variant); position:relative; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; transition:background .2s,border-color .2s; }
+  .pad.drag { border:2px solid var(--primary); }
+  .pad .hint { position:absolute; bottom:14px; left:20px; right:20px; text-align:center; color:var(--on-surface-variant); font-size:12px; line-height:1.6; }
+  .pad.has-fab .hint { right:100px; }
+  .left .pad.has-fab .hint { right:20px; left:100px; }
+  .pad .touch { position:absolute; width:56px; height:56px; border-radius:50%; background:color-mix(in srgb,var(--primary) 22%,transparent);
+    display:flex; align-items:center; justify-content:center; }
+  .pad .touch::after { content:""; width:12px; height:12px; border-radius:50%; background:color-mix(in srgb,var(--primary) 65%,transparent); }
+  .pad .excl { position:absolute; left:0; top:0; bottom:0; width:22px;
+    background:repeating-linear-gradient(135deg, color-mix(in srgb,var(--primary) 22%,transparent) 0 6px, transparent 6px 12px);
+    pointer-events:none; }
+  .pad .excl.r { left:auto; right:0; }
+  .pad .excl-label { position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--on-surface-variant);
+    background:color-mix(in srgb,var(--surface) 85%,transparent); padding:4px 10px; border-radius:999px; border:1px solid var(--outline-variant); white-space:nowrap; }
+
+  /* ---- FABs ---- */
+  .fab { position:absolute; right:24px; bottom:24px; width:56px; height:56px; border-radius:16px; background:var(--secondary-container); color:var(--on-secondary-container);
+    display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,.25); }
+  .fab svg { width:28px; height:28px; }
+  .left .fab { right:auto; left:24px; }
+  .exitfab { position:absolute; right:16px; top:16px; width:40px; height:40px; border-radius:50%; background:color-mix(in srgb,var(--surface) 60%,transparent); color:var(--on-surface);
+    display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); border:1px solid var(--outline-variant); }
+  .exitfab svg { width:20px; height:20px; }
+
+  /* ---- Keyboard panel ---- */
+  .kheader { height:40px; flex:none; display:flex; align-items:center; padding:0 8px 0 16px; gap:10px; }
+  .field { margin:0 12px 6px; border-radius:16px; background:var(--surface-container-low); border:1px solid var(--primary); padding:12px 16px;
+    font-size:16px; line-height:24px; }
+  .field .caret { display:inline-block; width:2px; height:20px; background:var(--primary); margin-left:2px; vertical-align:middle; }
+  .keyrow { display:flex; gap:6px; padding:6px 8px 0; height:46px; flex:none; }
+  .key { flex:1; height:40px; border-radius:8px; background:var(--surface); border:1px solid var(--outline-variant); display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:500; }
+  .key.mod.on { background:var(--secondary-container); color:var(--on-secondary-container); border-color:var(--primary); }
+  .ime { flex:none; margin-top:8px; background:var(--ime-bg); padding:8px 6px 14px; }
+  .ime .krow { display:flex; gap:5px; justify-content:center; margin-bottom:7px; }
+  .ime .k { width:30px; height:42px; border-radius:6px; background:var(--ime-key); color:var(--ime-key-text); display:flex; align-items:center; justify-content:center;
+    font-size:15px; box-shadow:0 1px 0 rgba(0,0,0,.2); }
+  .ime .k.w { width:44px; }
+  .ime .k.fn { background:var(--surface-container-high); font-size:12px; }
+  .ime .k.space { width:190px; }
+  .left .keyrow { flex-direction:row-reverse; }
+
+  /* ---- Connect / Settings ---- */
+  .connect { flex:1; padding:8px 16px 0; display:flex; flex-direction:column; }
+  .connect h2 { margin:8px 0 14px; font-size:24px; font-weight:500; }
+  .dcard { display:flex; align-items:center; gap:14px; padding:14px 16px; border-radius:20px; background:var(--surface-container-high); margin-bottom:10px; }
+  .dcard.on { background:var(--primary-container); color:var(--on-primary-container); }
+  .dcard .os { width:44px; height:44px; border-radius:14px; background:var(--surface-container-highest); display:flex; align-items:center; justify-content:center; flex:none; }
+  .dcard.on .os { background:color-mix(in srgb,var(--primary) 30%,transparent); }
+  .dcard .os svg { width:24px; height:24px; }
+  .dcard .name { font-size:16px; font-weight:500; }
+  .dcard .sub { font-size:12px; color:var(--on-surface-variant); margin-top:2px; }
+  .dcard.on .sub { color:color-mix(in srgb,var(--on-primary-container) 75%,transparent); }
+  .dcard .pill { flex:none; font-size:11px; font-weight:500; padding:5px 10px; border-radius:999px; background:var(--surface-container-highest); color:var(--on-surface-variant); white-space:nowrap; }
+  .dcard.on .pill { background:color-mix(in srgb,var(--primary) 28%,transparent); color:var(--on-primary-container); }
+  .dcard .pill.warn { color:var(--on-secondary-container); background:var(--secondary-container); }
+  .add { margin-top:auto; margin-bottom:14px; height:52px; border-radius:999px; border:1px dashed var(--outline); display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; font-weight:500; }
+  .recent { font-size:12px; color:var(--on-surface-variant); text-align:center; margin-top:12px; }
+  .settings { flex:1; padding:0 16px; overflow:hidden; }
+  .settings h2 { margin:10px 0 14px 8px; font-size:24px; font-weight:500; }
+  .srow { display:flex; align-items:center; gap:12px; padding:13px 10px; border-bottom:1px solid var(--outline-variant); }
+  .srow .lbl { flex:1; font-size:15px; }
+  .srow .lbl small { display:block; font-size:12px; color:var(--on-surface-variant); margin-top:2px; line-height:1.4; }
+  .srow .val { font-size:13px; color:var(--on-surface-variant); }
+  .switch { width:44px; height:26px; border-radius:13px; background:var(--surface-container-highest); border:2px solid var(--outline); position:relative; flex:none; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:var(--outline); }
+  .switch.on { background:var(--primary); border-color:var(--primary); }
+  .switch.on::after { left:20px; background:var(--on-primary); }
+
+  /* ---- Diagram ---- */
+  .diagram { background:var(--diagram-bg); border:1px solid var(--outline-variant); border-radius:20px; padding:26px 30px; overflow:auto; }
+  .diagram pre { margin:0; font-family:"JetBrains Mono","SFMono-Regular",Menlo,Consolas,"Noto Sans Mono CJK SC",monospace; font-size:12.5px; line-height:1.55; color:var(--on-surface); }
+  .diagram .c-p { color:var(--primary); font-weight:600; }
+  .diagram .c-m { color:var(--on-surface-variant); }
+  .legend { display:flex; gap:22px; flex-wrap:wrap; margin-top:14px; font-size:12.5px; color:var(--on-surface-variant); }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:7px; vertical-align:-1px; background:var(--surface-container-highest); }
+  .legend .lp::before { background:var(--primary); }
+  .legend .ls::before { background:var(--secondary-container); }
+</style>
+</head>
+<body data-theme="dark">
+
+<header>
+  <h1>Phone Input <small>视觉稿 v0.2 · 360 × 740 dp</small></h1>
+  <div class="controls">
+    <div class="seg" id="segTheme"><button data-v="dark" class="on">深色</button><button data-v="light">浅色</button></div>
+    <div class="seg" id="segHand"><button data-v="right" class="on">右手</button><button data-v="left">左手</button></div>
+  </div>
+</header>
+
+<p class="intro">
+  v0.2：只有<b>触控板模式</b>与<b>键盘模式</b>。触控板模式 = 状态条 + Pad + 右下角 <b>▼</b>；键盘<b>只能</b>由 ▼ 呼出；
+  右上角 <b>⤢</b> 进入全屏（整屏 Pad，无 ▼、无键盘）。Pad 左右两侧的斜纹表示<b>已从系统返回手势中排除</b>的区域；状态条高度刻意保留系统返回通道。
+</p>
+
+<div class="grid">
+
+  <!-- ================= 1. Touchpad mode ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="icons"><i class="sig"></i><i class="batt"></i></span></div>
+      <div class="strip">
+        <span class="zone"></span><span class="zone r"></span>
+        <span class="dot"></span><span class="t-title-md">工作电脑</span>
+        <span class="rtt"><span class="bars"><i></i><i></i><i></i></span>12 ms</span>
+        <span class="spacer"></span>
+        <span class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
+      </div>
+      <div class="pad-wrap">
+        <div class="pad has-fab">
+          <div class="excl"></div><div class="excl r"></div>
+          <div class="excl-label">两侧边缘已排除系统返回手势</div>
+          <div class="touch" style="left:92px;top:250px"></div>
+          <div class="hint">拖动移动 · 点按左键 · 双指右键或滚动 · 双击并按住拖拽</div>
+          <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="6" width="18" height="11" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 13h.01M11 13h.01M15 13h.01M8 13h8"/><path d="M12 19v3M9.5 20.5 12 23l2.5-2.5"/></svg></div>
+        </div>
+      </div>
+      <div class="navbar"></div>
+    </div></div>
+    <figcaption><b>触控板模式（默认）</b>状态条 48 dp（不排除手势，是「正规返回」通道）→ Pad 吃掉全部剩余高度 → 右下角 ▼ 是唯一键盘入口。无按钮行、无 Dock。</figcaption>
+  </figure>
+
+  <!-- ================= 2. Fullscreen ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="pad-wrap" style="padding:0">
+        <div class="pad" style="border-radius:0;border:0">
+          <div class="excl"></div><div class="excl r"></div>
+          <div class="exitfab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></div>
+          <div class="touch" style="left:150px;top:300px"></div>
+          <div class="hint" style="bottom:12px">拖动移动 · 点按左键 · 双指右键或滚动</div>
+        </div>
+      </div>
+    </div></div>
+    <figcaption><b>全屏模式</b>系统栏隐藏（边缘滑动临时显示）；Pad 整屏、无 ▼、无键盘；右上角 ⤡ 半透明退出钮，3 秒无触摸淡出。返回键 = 退出全屏。</figcaption>
+  </figure>
+
+  <!-- ================= 3. Keyboard, 1 line ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="icons"><i class="sig"></i><i class="batt"></i></span></div>
+      <div class="kheader">
+        <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--primary)"></span>
+        <span class="t-title-md" style="font-size:15px">工作电脑</span>
+        <span class="rtt" style="font-size:12px;color:var(--on-surface-variant)">12 ms</span>
+        <span style="flex:1"></span>
+        <span class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+      </div>
+      <div class="field">在 工作电脑 上输入…<span class="caret" style="opacity:.4"></span></div>
+      <div class="pad-wrap" style="padding:0 8px 4px">
+        <div class="pad" style="border-radius:18px">
+          <div class="excl"></div><div class="excl r"></div>
+          <div class="touch" style="left:110px;top:120px;width:44px;height:44px"></div>
+        </div>
+      </div>
+      <div class="keyrow">
+        <div class="key">Esc</div><div class="key">Tab</div><div class="key">←</div><div class="key">↑</div><div class="key">↓</div><div class="key">→</div>
+      </div>
+      <div class="keyrow">
+        <div class="key mod">Ctrl</div><div class="key mod">Alt</div><div class="key mod">Shift</div><div class="key mod">Win</div>
+      </div>
+      <div class="ime">
+        <div class="krow"><div class="k fn">1!#</div><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div><div class="k fn">⌫</div></div>
+        <div class="krow"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+        <div class="krow"><div class="k w">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k">，</div><div class="k">。</div><div class="k w">？</div></div>
+        <div class="krow"><div class="k fn">，</div><div class="k fn">中/英</div><div class="k space">空格</div><div class="k fn" style="width:60px">发送</div></div>
+      </div>
+      <div class="navbar"></div>
+    </div></div>
+    <figcaption><b>键盘模式 · 输入框 1 行</b>纵向占满：紧凑头（✕ 关闭）→ 输入框（空态 56 dp，焦点态 primary 边框）→ <b>Pad = 全部剩余空间</b> → Esc/Tab/方向 → 修饰键 → IME。▼ 已隐藏。</figcaption>
+  </figure>
+
+  <!-- ================= 4. Keyboard, 3 lines ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="icons"><i class="sig"></i><i class="batt"></i></span></div>
+      <div class="kheader">
+        <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--primary)"></span>
+        <span class="t-title-md" style="font-size:15px">工作电脑</span>
+        <span class="rtt" style="font-size:12px;color:var(--on-surface-variant)">12 ms</span>
+        <span style="flex:1"></span>
+        <span class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+      </div>
+      <div class="field">周报已经发到群里了。今天下午三点开会，请准时参加，<br>会议链接稍后发。另外上周的发票记得本周内报销，<br>逾期财务不再受理<span class="caret"></span></div>
+      <div class="pad-wrap" style="padding:0 8px 4px">
+        <div class="pad" style="border-radius:18px">
+          <div class="excl"></div><div class="excl r"></div>
+          <div class="touch" style="left:150px;top:50px;width:44px;height:44px"></div>
+        </div>
+      </div>
+      <div class="keyrow">
+        <div class="key">Esc</div><div class="key">Tab</div><div class="key">←</div><div class="key">↑</div><div class="key">↓</div><div class="key">→</div>
+      </div>
+      <div class="keyrow">
+        <div class="key mod on">Ctrl</div><div class="key mod">Alt</div><div class="key mod">Shift</div><div class="key mod">Win</div>
+      </div>
+      <div class="ime">
+        <div class="krow"><div class="k fn">1!#</div><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div><div class="k fn">⌫</div></div>
+        <div class="krow"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+        <div class="krow"><div class="k w">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k">，</div><div class="k">。</div><div class="k w">？</div></div>
+        <div class="krow"><div class="k fn">，</div><div class="k fn">中/英</div><div class="k space">空格</div><div class="k fn" style="width:60px">发送</div></div>
+      </div>
+      <div class="navbar"></div>
+    </div></div>
+    <figcaption><b>键盘模式 · 输入框 3 行</b>输入框随内容长高（1→5 行，超出后内部滚动），<b>Pad 相应变矮但始终占满剩余空间</b>（≥ 96 dp）。Ctrl 锁存中：secondaryContainer + primary 边框。</figcaption>
+  </figure>
+
+  <!-- ================= 5. Connect ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="icons"><i class="sig"></i><i class="batt"></i></span></div>
+      <div class="connect">
+        <h2>选择电脑</h2>
+        <div class="dcard on">
+          <div class="os"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+          <div style="flex:1;min-width:0"><div class="name">工作电脑</div><div class="sub">Windows 11 · 12 ms</div></div>
+          <div class="pill">在线 · 已授权</div>
+        </div>
+        <div class="dcard">
+          <div class="os"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+          <div style="flex:1;min-width:0"><div class="name">客厅 HTPC</div><div class="sub">Linux · Wi-Fi</div></div>
+          <div class="pill">离线 · 可唤醒</div>
+        </div>
+        <div class="dcard">
+          <div class="os"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+          <div style="flex:1;min-width:0"><div class="name">MacBook</div><div class="sub">macOS · Wi-Fi</div></div>
+          <div class="pill warn">等待授权</div>
+        </div>
+        <div class="add">＋ 添加电脑 <span class="muted" style="font-weight:400;font-size:12px">扫码 · 附近 · USB</span></div>
+        <div class="recent">只有一台在线时，启动会直接进入控制页</div>
+      </div>
+      <div class="navbar"></div>
+    </div></div>
+    <figcaption><b>Connect</b>不变。只在多台设备或首次使用时出现。</figcaption>
+  </figure>
+
+  <!-- ================= 6. Settings ================= -->
+  <figure class="figure">
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="icons"><i class="sig"></i><i class="batt"></i></span></div>
+      <div class="settings">
+        <h2>设置</h2>
+        <div class="srow"><div class="lbl">触控板速度<small>0.5× – 2.5×</small></div><div class="val">1.0×</div></div>
+        <div class="srow"><div class="lbl">利手<small>镜像 ▼ 按钮与键帽行</small></div><div class="val">右手 ›</div></div>
+        <div class="srow"><div class="lbl">触觉反馈</div><div class="switch on"></div></div>
+        <div class="srow"><div class="lbl">使用时保持屏幕常亮<small>最后一次触摸后 10 分钟</small></div><div class="switch on"></div></div>
+        <div class="srow"><div class="lbl">边缘保护边距<small>触控区左右各内缩系统手势宽度。默认关闭：已用系统级排除处理边缘滑动；仅当机型不遵循排除时开启</small></div><div class="switch"></div></div>
+        <div class="srow"><div class="lbl">Android 10 全屏时自动开启<small>该版本对排除区域高度有 200 dp 上限</small></div><div class="switch on"></div></div>
+        <div class="srow"><div class="lbl">重新显示提示</div></div>
+        <div class="srow"><div class="lbl">关于<small>Phone Input 0.2 · 基于 NectarLink · GPL-3.0-or-later</small></div></div>
+      </div>
+      <div class="navbar"></div>
+    </div></div>
+    <figcaption><b>Settings</b>移除空中鼠标 / 语音项；新增「边缘保护边距」兜底开关。</figcaption>
+  </figure>
+
+  <!-- ================= 7. Event routing diagram ================= -->
+  <figure class="figure wide">
+    <div class="diagram"><pre>
+<span class="c-m">━━━ 系统层 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+
+  边缘滑动起手于 Pad  ──►  systemGestureExclusion  ──►  <span class="c-p">Pad 收到，不触发返回</span>
+  （键盘模式：Pad + 两行键帽一起排除；全屏模式同样排除）
+
+  边缘返回手势（仅状态条高度的左右边缘，刻意保留的「正规返回」通道）
+        ▼
+  <span class="c-p">BackHandler 分层</span>：键盘开 → 收键盘   ›   全屏 → 退全屏   ›   离开
+
+<span class="c-m">━━━ 应用层 · 触摸落点？ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+
+  ├─ Pad bounds    ──►  pointerInput  ──►  consume()  ──►  move / scroll / button
+  │                                        <span class="c-m">不改焦点 · 不收 IME · 祖先无滚动容器</span>
+  ├─ 输入框 bounds  ──►  TextField      ──►  光标 / 选择              <span class="c-m">（焦点本来就在这）</span>
+  ├─ 键帽 bounds    ──►  clickable      ──►  onKey                     <span class="c-m">（触摸模式不取焦点）</span>
+  └─ IME           ──►  onValueChange  ──►  committedText ──►  diff ──►  text / key
+                                            <span class="c-m">合成中的拼音不转发</span>
+
+  <span class="c-p">输入焦点：输入框独占（focus lock）</span>          <span class="c-p">指针事件：Pad 独占（bounds + consume）</span>
+<span class="c-m">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></pre>
+      <div class="legend">
+        <span class="lp">主色 = 焦点 / 指针归属结论</span>
+        <span class="ls">次要 = 约束条件</span>
+        <span>结论：两条通道正交，不靠「抢焦点」而靠布局消解竞争</span>
+      </div>
+    </div>
+    <figcaption><b>键盘模式 · 事件路由图</b>输入框持有输入焦点（IME 目标、硬件按键、onPreviewKeyEvent）；Pad 持有指针事件（布局独占 + consume + 边缘排除）；键帽 clickable 在触摸模式不取焦点。三者没有交集，因此没有「优先级」之争。</figcaption>
+  </figure>
+
+</div>
+
+<script>
+  function seg(id, apply) {
+    const el = document.getElementById(id);
+    el.querySelectorAll('button').forEach(b => b.onclick = () => {
+      el.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on'); apply(b.dataset.v);
+    });
+  }
+  seg('segTheme', v => document.body.dataset.theme = v);
+  seg('segHand',  v => document.body.classList.toggle('left', v === 'left'));
+  const q = new URLSearchParams(location.search);
+  for (const [id, key] of [['segTheme','theme'],['segHand','hand']]) {
+    const v = q.get(key); if (!v) continue;
+    document.getElementById(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  }
+  document.body.dataset.theme = q.get('theme') || 'dark';
+  document.body.classList.toggle('left', q.get('hand') === 'left');
+</script>
+</body>
+</html>

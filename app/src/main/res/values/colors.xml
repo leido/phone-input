@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Window colours behind Compose; the Honey seed's surfaces (Tokens.kt). -->
+    <color name="surface">#FFF8F3</color>
+    <color name="ic_launcher_background">#FFDDB8</color>
+</resources>

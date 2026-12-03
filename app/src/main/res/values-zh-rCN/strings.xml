@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="app_name">手机输入</string>
+
+    <string name="status_waiting_approval">等待电脑允许…</string>
+    <string name="status_rtt_ms">%1$d ms</string>
+    <string name="action_switch_device">切换电脑</string>
+    <string name="action_settings">设置</string>
+
+    <string name="a11y_pad">触控板。单指拖动移动指针，点按单击，双指右键或滚动。</string>
+    <string name="pad_hint">拖动移动 · 点按左键 · 双指右键或滚动 · 双击并按住拖拽</string>
+
+    <string name="fab_keyboard">打开键盘</string>
+    <string name="action_close_keyboard">收起键盘</string>
+    <string name="action_back_to_computers">返回电脑列表</string>
+    <string name="type_placeholder">在 %1$s 上输入…</string>
+    <string name="type_a11y">在 %1$s 上输入的文本框</string>
+    <string name="modifier_hint">点按锁定，下一个按键生效</string>
+    <string name="a11y_modifier_latched">%1$s 已锁定，下一个按键生效</string>
+    <string name="keys_next_page">更多按键</string>
+
+    <string name="banner_denied_title">在 %1$s 上允许控制</string>
+    <string name="banner_denied_text">请在 %1$s 上的 NectarLink 提示中点「允许」，或在它的 设置 › 设备 中打开「远程鼠标、键盘和 Deck」。</string>
+    <string name="banner_offline">%1$s 未连接</string>
+    <string name="banner_unsupported">请更新 %1$s 上的 NectarLink，才能用本手机控制它</string>
+    <string name="action_wake">唤醒</string>
+    <string name="wake_waking">正在唤醒 %1$s…</string>
+    <string name="wake_timeout">%1$s 没有响应。请检查它的网络唤醒（WoL）是否开启。</string>
+    <string name="action_switch_computer">换一台电脑</string>
+
+    <string name="connect_title">选择电脑</string>
+    <string name="connect_empty">还没有配对电脑</string>
+    <string name="connect_add">添加电脑</string>
+    <string name="connect_add_hint">用相机扫描电脑上的二维码，或在下面粘贴配对链接</string>
+    <string name="connect_pair_link">配对链接</string>
+    <string name="connect_pair">配对</string>
+    <string name="connect_scan">扫码</string>
+    <string name="scan_hint">对准电脑屏幕上的二维码</string>
+    <string name="camera_permission_needed">需要相机才能扫描配对二维码。也可以直接粘贴配对链接。</string>
+    <string name="action_allow_camera">允许使用相机</string>
+    <string name="connect_pairing">配对中…</string>
+    <string name="connect_pair_failed">配对失败：%1$s</string>
+    <string name="connect_paired">已与 %1$s 配对</string>
+    <string name="pair_error_timeout">电脑没有响应。请确认两台设备在同一 Wi-Fi、已允许访问本地网络、且电脑上的二维码仍显示着。</string>
+    <string name="pair_error_not_pairing">电脑已退出配对模式，请重新打开二维码后再扫。</string>
+    <string name="pair_error_unreachable">当前网络下无法连接到电脑。</string>
+    <string name="pair_error_bad_link">这不是 NectarLink 的配对链接。</string>
+    <string name="connect_online">在线</string>
+    <string name="connect_connecting">连接中…</string>
+    <string name="connect_offline">离线</string>
+    <string name="connect_wakeable">离线 · 可唤醒</string>
+    <string name="connect_starting">启动中…</string>
+    <string name="local_network_title">允许访问本地网络</string>
+    <string name="local_network_text">系统会先询问是否允许本应用与局域网内的设备通信；没有它，配对和控制都会超时。</string>
+    <string name="local_network_allow">允许</string>
+    <string name="local_network_settings">打开应用设置</string>
+    <string name="connect_failed">核心启动失败：%1$s</string>
+    <string name="connect_unpair">取消配对</string>
+    <string name="connect_unpair_confirm">忘记 %1$s？再次控制需要重新配对。</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_forget">忘记</string>
+    <string name="connect_auto">只有一台电脑在线时，启动会直接进入触控板</string>
+
+    <string name="settings_title">设置</string>
+    <string name="settings_touchpad_speed">触控板速度</string>
+    <string name="settings_touchpad_speed_desc">0.5× – 2.5×</string>
+    <string name="settings_handedness">利手</string>
+    <string name="settings_handedness_desc">镜像键盘按钮与按键行</string>
+    <string name="settings_handedness_right">右手</string>
+    <string name="settings_handedness_left">左手</string>
+    <string name="settings_paste_text">发送时用粘贴</string>
+    <string name="settings_paste_text_desc">把文本写进电脑剪贴板后按 Ctrl+V，任何字符都不漏。关闭则逐字键入，用于禁止粘贴的应用。</string>
+    <string name="settings_haptics">触觉反馈</string>
+    <string name="settings_keep_awake">使用时保持屏幕常亮</string>
+    <string name="settings_keep_awake_desc">最后一次触摸后 10 分钟</string>
+    <string name="settings_edge_protection">边缘保护边距</string>
+    <string name="settings_edge_protection_desc">让触控区避开系统返回手势的边缘窄条。默认关闭：触控板已从系统层面排除该手势。</string>
+    <string name="help_title">帮助</string>
+    <string name="about_title">关于与开源许可</string>
+    <string name="help_pairing_title">配对</string>
+    <string name="help_pairing_body">在电脑上启动 Phone Input for PC（或 NectarLink）并显示配对二维码，然后在「添加电脑」里扫码。两台设备需在同一网络，且手机已允许访问本地网络。</string>
+    <string name="help_touchpad_title">触控板</string>
+    <string name="help_touchpad_body">一指拖动：移动指针。点按：左键。双指同时点按：右键。双指拖动：滚动。双指张合：缩放。拖拽：点按后紧接着再次触下，停顿一下再移动。三指上/下：任务视图 / 显示桌面；三指左/右：切换应用；四指左/右：切换桌面（后几项需电脑支持）。</string>
+    <string name="help_keyboard_title">键盘</string>
+    <string name="help_keyboard_body">触控板角落的按钮呼出键盘；输入法自带的收起按钮或左上角返回箭头收起。点按 Ctrl / Alt / Shift / Win 可锁定给下一个按键（点 Ctrl 再按 t = Ctrl+T）。输入框为空时按退格 = 电脑上退格。回车在按键行末尾。返回箭头回到电脑列表。</string>
+    <string name="help_paste_title">发送文字</string>
+    <string name="help_paste_body">输入框只做缓冲。「发送」把文字写进电脑剪贴板并粘贴（任何字符都不漏）；在设置里关闭「发送时用粘贴」则改为逐字键入。</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_about_text">手机输入 %1$s · 基于 NectarLink · GPL-3.0-or-later</string>
+    <string name="settings_back">返回</string>
+
+    <string name="value_times">%1$s×</string>
+</resources>

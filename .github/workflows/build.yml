@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds what ships: the Android APK (with the Rust core for the phone) and the
+# PC client for Linux, Windows and macOS. Pushes to `main` upload artifacts for
+# every job; tags `v*` also attach everything to a GitHub Release.
+#
+# Release APK signing needs these repository secrets (without them the APK is
+# debug-signed, fine for testing, never for publishing):
+#   ANDROID_KEYSTORE_BASE64   a .jks keystore, base64, key alias `phoneinput`
+#   ANDROID_KEYSTORE_PASSWORD
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: SDK pieces the app builds against
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.14904198"
+
+      - name: Rust (the core the app links)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nectarlink/Cargo.lock
+
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Release keystore (when the secrets are there)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "PHONEINPUT_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "PHONEINPUT_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      - name: Unit tests
+        run: ./gradlew :feature:test --no-daemon
+
+      - name: Build (release, both ABIs)
+        run: ./gradlew :app:assembleRelease -Pphoneinput.abis=arm64-v8a,x86_64 --no-daemon
+
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/PhoneInput-${{ github.ref_name }}.apk
+          cp app/build/outputs/apk/release/app-release.apk out/PhoneInput-latest.apk
+          shasum -a 256 out/*.apk > out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-input-android
+          path: out/*
+          if-no-files-found: error
+
+  pc:
+    name: PC client (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - name: linux-aarch64
+            os: ubuntu-24.04
+            target: aarch64-unknown-linux-gnu
+          - name: windows-x86_64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+          - name: macos-x86_64
+            os: macos-13
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: pc-client/Cargo.lock
+          key: ${{ matrix.target }}
+
+      - name: Cross toolchain for Linux aarch64
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+        working-directory: pc-client
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+          mkdir -p out
+          BIN=pc-client/target/${{ matrix.target }}/release/phone-input-pc
+          [ -f "$BIN" ] || BIN=pc-client/target/${{ matrix.target }}/release/phone-input-pc.exe
+          VERSION="${GITHUB_REF_NAME#v}"
+          NAME="PhoneInputPC-${VERSION}-${{ matrix.name }}"
+          if [[ "${{ matrix.name }}" == windows-* ]]; then
+            cp "$BIN" "out/phone-input-pc.exe"
+            (cd out && zip -q "../$NAME.zip" phone-input-pc.exe)
+          elif [[ "${{ matrix.name }}" == linux-* ]]; then
+            mkdir -p "$NAME"
+            cp "$BIN" "$NAME/phone-input-pc"
+            cp pc-client/packaging/60-phone-input-uinput.rules "$NAME/"
+            cp LICENSE "$NAME/COPYING.GPL-3.0"
+            cp nectarlink/LICENSES/MPL-2.0.txt "$NAME/LICENSE.MPL-2.0"
+            tar czf "$NAME.tar.gz" "$NAME"
+            if [[ "${{ matrix.name }}" == linux-x86_64 ]]; then
+              sh pc-client/packaging/make-deb.sh "$BIN" "$VERSION" "phone-input-pc_${VERSION}_amd64.deb"
+            fi
+          else
+            mkdir -p "$NAME"
+            cp "$BIN" "$NAME/phone-input-pc"
+            cp LICENSE "$NAME/COPYING.GPL-3.0"
+            cp nectarlink/LICENSES/MPL-2.0.txt "$NAME/LICENSE.MPL-2.0"
+            tar czf "$NAME.tar.gz" "$NAME"
+          fi
+          mv *.tar.gz *.zip *.deb out/ 2>/dev/null || true
+          cd out && shasum -a 256 * > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-input-pc-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, pc]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**
+          generate_release_notes: true
