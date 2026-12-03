@@ -71,6 +71,7 @@ import dev.phoneinput.data.Settings
 import dev.phoneinput.data.WakeState
 import dev.phoneinput.feature.remote.RemoteAccess
 import dev.phoneinput.feature.touchpad.PadIntent
+import dev.phoneinput.feature.touchpad.ScrollDirection
 import dev.phoneinput.ui.Haptic
 import dev.phoneinput.ui.Haptics
 import dev.phoneinput.ui.KeepScreenOn
@@ -153,7 +154,14 @@ fun ControlScreen(
     LaunchedEffect(enabled, d.link, access, d.gestures, d.acceptsInput) {
         dev.phoneinput.DebugLog.log("state online=${d.online} access=$access acceptsInput=${d.acceptsInput} gestures=${d.gestures} -> enabled=$enabled")
     }
-    val onPadIntent: (PadIntent) -> Unit = { intent ->
+    val scrollDirection = if (settings.traditionalScroll) ScrollDirection.Traditional else ScrollDirection.Natural
+    val onPadIntent: (PadIntent) -> Unit = { raw ->
+        val intent = if (raw is PadIntent.Scroll) {
+            val (dx, dy) = scrollDirection.apply(raw.dx, raw.dy)
+            PadIntent.Scroll(dx, dy)
+        } else {
+            raw
+        }
         if (intent !is PadIntent.TouchMove && intent !is PadIntent.TouchDown) dev.phoneinput.DebugLog.log("intent $intent")
         if (intent is PadIntent.Cancelled) padStolenAt = android.os.SystemClock.uptimeMillis()
         vm.input.onPadIntent(intent)

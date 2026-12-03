@@ -23,6 +23,8 @@ data class Settings(
     val edgeProtection: Boolean = false,
     /** 发送 puts the text on the PC's clipboard and presses paste; keystrokes type it key by key. */
     val pasteText: Boolean = true,
+    /** Two fingers scroll like a mouse wheel instead of like a screen. */
+    val traditionalScroll: Boolean = false,
 )
 
 /** What the user chose, in DataStore. Every change is written through [set]. */
@@ -34,6 +36,7 @@ class Preferences(private val context: Context) {
         val keepAwake = booleanPreferencesKey("keep_awake")
         val edgeProtection = booleanPreferencesKey("edge_protection")
         val pasteText = booleanPreferencesKey("paste_text")
+        val traditionalScroll = booleanPreferencesKey("traditional_scroll")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { p ->
@@ -44,6 +47,7 @@ class Preferences(private val context: Context) {
             keepAwake = p[Keys.keepAwake] ?: true,
             edgeProtection = p[Keys.edgeProtection] ?: false,
             pasteText = p[Keys.pasteText] ?: true,
+            traditionalScroll = p[Keys.traditionalScroll] ?: false,
         )
     }
 
@@ -53,5 +57,6 @@ class Preferences(private val context: Context) {
     suspend fun setKeepAwake(on: Boolean) = context.dataStore.edit { it[Keys.keepAwake] = on }
     suspend fun setEdgeProtection(on: Boolean) = context.dataStore.edit { it[Keys.edgeProtection] = on }
     suspend fun setPasteText(on: Boolean) = context.dataStore.edit { it[Keys.pasteText] = on }
+    suspend fun setTraditionalScroll(on: Boolean) = context.dataStore.edit { it[Keys.traditionalScroll] = on }
 
 }

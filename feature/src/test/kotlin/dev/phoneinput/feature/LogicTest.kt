@@ -10,6 +10,7 @@ import dev.phoneinput.feature.remote.typingEdit
 import dev.phoneinput.feature.touchpad.Gestures
 import dev.phoneinput.feature.touchpad.MouseButton
 import dev.phoneinput.feature.touchpad.PadIntent
+import dev.phoneinput.feature.touchpad.ScrollDirection
 import dev.phoneinput.feature.touchpad.PointerFrame
 import dev.phoneinput.feature.touchpad.PointerSample
 import dev.phoneinput.feature.touchpad.TOUCHPAD_REFERENCE_DENSITY
@@ -184,6 +185,16 @@ class BallisticsTest {
         val b = TouchpadBallistics()
         val g = b.gain(2f, 0L)
         assertTrue(g.isFinite())
+    }
+}
+
+class ScrollDirectionTest {
+    @Test fun naturalKeepsTheScroll() {
+        assertEquals(0.5f to -2f, ScrollDirection.Natural.apply(0.5f, -2f))
+    }
+
+    @Test fun traditionalFlipsBothAxes() {
+        assertEquals(-0.5f to 2f, ScrollDirection.Traditional.apply(0.5f, -2f))
     }
 }
 

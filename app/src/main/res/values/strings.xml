@@ -75,6 +75,8 @@
     <string name="settings_handedness_desc">Mirrors the keyboard button and the key rows</string>
     <string name="settings_handedness_right">Right hand</string>
     <string name="settings_handedness_left">Left hand</string>
+    <string name="settings_traditional_scroll">Scroll like a mouse wheel</string>
+    <string name="settings_traditional_scroll_desc">Two fingers up scroll up, as a wheel does. Off: the content follows the fingers, as a phone\'s screen does.</string>
     <string name="settings_paste_text">Send by paste</string>
     <string name="settings_paste_text_desc">Puts the text on the PC\'s clipboard and presses paste: every character arrives. Off: typed key by key, for apps that refuse paste.</string>
     <string name="settings_haptics">Haptic feedback</string>

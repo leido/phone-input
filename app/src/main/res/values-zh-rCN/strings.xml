@@ -69,6 +69,8 @@
     <string name="settings_handedness_desc">镜像键盘按钮与按键行</string>
     <string name="settings_handedness_right">右手</string>
     <string name="settings_handedness_left">左手</string>
+    <string name="settings_traditional_scroll">滚动方向像鼠标滚轮</string>
+    <string name="settings_traditional_scroll_desc">双指上滑 = 向上滚动（传统滚轮方向）。关闭则内容跟随手指，像手机屏幕一样。</string>
     <string name="settings_paste_text">发送时用粘贴</string>
     <string name="settings_paste_text_desc">把文本写进电脑剪贴板后按 Ctrl+V，任何字符都不漏。关闭则逐字键入，用于禁止粘贴的应用。</string>
     <string name="settings_haptics">触觉反馈</string>

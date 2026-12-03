@@ -73,6 +73,7 @@ fun SettingsScreen(prefs: Preferences, onBack: () -> Unit, onHelp: () -> Unit, o
             )
             HorizontalDivider()
 
+            SwitchRow(stringResource(R.string.settings_traditional_scroll), stringResource(R.string.settings_traditional_scroll_desc), settings.traditionalScroll) { scope.launch { prefs.setTraditionalScroll(it) } }
             SwitchRow(stringResource(R.string.settings_paste_text), stringResource(R.string.settings_paste_text_desc), settings.pasteText) { scope.launch { prefs.setPasteText(it) } }
             SwitchRow(stringResource(R.string.settings_haptics), null, settings.haptics) { scope.launch { prefs.setHaptics(it) } }
             SwitchRow(

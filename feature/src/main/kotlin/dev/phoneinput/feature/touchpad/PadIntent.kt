@@ -54,5 +54,20 @@ class TouchpadParams(
     val toReference: Float = TOUCHPAD_REFERENCE_DENSITY / density
 }
 
+/**
+ * Which way two fingers scroll: [Natural] moves the content with the fingers
+ * (as a phone's screen does, and a Windows touchpad by default);
+ * [Traditional] scrolls like a mouse wheel (fingers up = scroll up).
+ */
+enum class ScrollDirection {
+    Natural,
+    Traditional,
+    ;
+
+    /** The scroll to send for fingers that moved ([dx], [dy]) wheel notches the natural way. */
+    fun apply(dx: Float, dy: Float): Pair<Float, Float> =
+        if (this == Natural) dx to dy else -dx to -dy
+}
+
 /** Movement in reference-density pixels (xxhdpi), the density the speeds and scroll steps were tuned at. */
 const val TOUCHPAD_REFERENCE_DENSITY = 2.625f
