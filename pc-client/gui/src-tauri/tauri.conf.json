@@ -46,7 +46,7 @@
       }
     },
     "resources": [
-      "../../packaging/60-phone-input-uinput.rules"
+      "resources/60-phone-input-uinput.rules"
     ]
   }
 }
