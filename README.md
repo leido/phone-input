@@ -90,8 +90,8 @@ Two ways to have a PC that takes the input:
   phones, plus a **tray icon** that shows whether a phone is online) or a
   **command-line** program. It injects keyboard and mouse input itself
   (`/dev/uinput` on Linux, the platform API on Windows/macOS); no NectarLink
-  desktop app needed. Installers for Linux (.deb, AppImage), Windows and
-  macOS come out of the GitHub Actions build; see [`pc-client/README.md`](pc-client/README.md).
+  desktop app needed. Installers for Linux (.deb), Windows (.exe) and
+  macOS (.dmg) come out of the GitHub Actions build; see [`pc-client/README.md`](pc-client/README.md).
 - **NectarLink** desktop app — the full companion, which also accepts this
   phone's input once you allow it there.
 

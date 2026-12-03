@@ -34,7 +34,9 @@ phone_input_pc = { path = "../..", package = "phone-input-pc" }
 [patch.crates-io]
 iroh-mdns-address-lookup = { path = "../../../nectarlink/third_party/iroh-mdns-address-lookup" }
 
+# Same size profile as the command-line client (see ../../Cargo.toml).
 [profile.release]
-lto = "thin"
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"

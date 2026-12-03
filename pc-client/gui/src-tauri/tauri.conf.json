@@ -26,7 +26,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "nsis", "dmg", "app"],
     "category": "Utility",
     "shortDescription": "Phone Input for PC",
     "longDescription": "Takes touchpad and keyboard input from the Phone Input Android app.",
@@ -40,7 +40,9 @@
     "linux": {
       "deb": {
         "depends": [
-          "libc6"
+          "libc6",
+          "libwebkit2gtk-4.1-0",
+          "libayatana-appindicator3-1"
         ],
         "postInstallScript": "postinst.sh"
       }

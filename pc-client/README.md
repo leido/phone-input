@@ -24,8 +24,8 @@ desktop app**.
 - **Desktop app** (`phone-input-pc-gui`, [gui/](gui/)): a window with the pairing
   QR code, the phones and a log, and a **tray icon** that is grey with no phone
   and blue while one is online (click it to show the window; the menu has
-  *Show window* and *Quit*). Built with Tauri; the installers (.deb, AppImage,
-  Windows installers, macOS app) come out of the GitHub Actions build.
+  *Show window* and *Quit*). Built with Tauri; the installers (a Linux .deb that depends on
+  WebKitGTK, a Windows .exe, a macOS .dmg) come out of the GitHub Actions build.
 - **Command line** (`phone-input-pc`): the same receiver in a terminal, the QR
   code printed as characters. For servers and scripts.
 

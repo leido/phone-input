@@ -79,7 +79,7 @@ jobs:
       - name: Unit tests
         run: ./gradlew :feature:test --no-daemon
 
-      - name: Build (release, both ABIs)
+      - name: Build (release; one APK per ABI: arm64-v8a for phones, x86_64 for the emulator)
         run: ./gradlew :app:assembleRelease -Pphoneinput.abis=arm64-v8a,x86_64 --no-daemon
 
       - name: Collect
@@ -88,8 +88,11 @@ jobs:
           VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
           VERSION="${VERSION#v}"
           [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
-          cp app/build/outputs/apk/release/app-release.apk "out/PhoneInput-${VERSION}.apk"
-          cp app/build/outputs/apk/release/app-release.apk out/PhoneInput-latest.apk
+          APK_DIR=app/build/outputs/apk/release
+          cp "$APK_DIR"/app-arm64-v8a-release.apk "out/PhoneInput-${VERSION}-arm64-v8a.apk"
+          cp "$APK_DIR"/app-x86_64-release.apk "out/PhoneInput-${VERSION}-x86_64-emulator.apk"
+          cp "$APK_DIR"/app-arm64-v8a-release.apk out/PhoneInput-latest.apk
+          ls -la out
           shasum -a 256 out/*.apk > out/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
@@ -259,13 +262,12 @@ jobs:
           [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
           BUNDLE=pc-client/gui/src-tauri/target/release/bundle
           [ -d "$BUNDLE" ] || BUNDLE=pc-client/gui/src-tauri/target/universal-apple-darwin/release/bundle
-          for f in "$BUNDLE"/deb/*.deb "$BUNDLE"/appimage/*.AppImage "$BUNDLE"/msi/*.msi "$BUNDLE"/nsis/*.exe "$BUNDLE"/macos/*.app "$BUNDLE"/dmg/*.dmg; do
+          # One installer per platform: the deb (the AppImage bundled WebKitGTK and came to 91 MB),
+          # the NSIS .exe (no second MSI), and the macOS dmg (no separate .app archive).
+          for f in "$BUNDLE"/deb/*.deb "$BUNDLE"/nsis/*.exe "$BUNDLE"/dmg/*.dmg; do
             [ -e "$f" ] || continue
             base="$(basename "$f")"
-            case "$base" in
-              *.app) tar czf "out/PhoneInputPC-${VERSION}-${{ matrix.name }}-app.tar.gz" -C "$(dirname "$f")" "$base" ;;
-              *) ext="${base##*.}"; cp "$f" "out/PhoneInputPC-${VERSION}-${{ matrix.name }}.${ext}" ;;
-            esac
+            ext="${base##*.}"; cp "$f" "out/PhoneInputPC-${VERSION}-${{ matrix.name }}.${ext}"
           done
           ls -la out
           cd out && (sha256sum * > SHA256SUMS.txt 2>/dev/null || shasum -a 256 * > SHA256SUMS.txt)

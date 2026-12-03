@@ -31,7 +31,9 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.2.0"
-        ndk { abiFilters += rustAbis }
+        // With one ABI the filter selects it; with several, the ABI splits below take over
+        // (AGP rejects both at once).
+        if (rustAbis.size == 1) ndk { abiFilters += rustAbis }
     }
 
     // Release signing: the key comes from the environment (PHONEINPUT_KEYSTORE: a .jks file;
@@ -58,6 +60,18 @@ android {
         }
     }
 
+    // One APK per ABI when more than one is built (CI builds arm64-v8a for phones and x86_64 for
+    // the emulator): each carries only its own copy of the Rust core, so the phone download is
+    // half the size of an APK holding both.
+    splits {
+        abi {
+            isEnable = rustAbis.size > 1
+            reset()
+            include(*rustAbis.toTypedArray())
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -78,18 +92,29 @@ abstract class CargoNdkBuild : DefaultTask() {
     @get:Input abstract val cargoPath: Property<String>
     @get:Internal abstract val workspace: DirectoryProperty
     @get:Internal abstract val ndk: DirectoryProperty
+    /** What cargo-ndk builds, symbol table included: the Kotlin bindings are generated from it. */
+    @get:OutputDirectory abstract val unstrippedDir: DirectoryProperty
+    /** The same library with the static symbol table removed: what goes into the APK. */
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun build() {
+        val unstripped = unstrippedDir.get().asFile.apply { deleteRecursively(); mkdirs() }
         exec.exec {
             workingDir = workspace.get().asFile
             environment("ANDROID_NDK_HOME", ndk.get().asFile.absolutePath)
             // rustup's cargo proxy: the workspace pins its toolchain in rust-toolchain.toml.
             environment("PATH", "${File(cargoPath.get()).parent}${File.pathSeparator}${System.getenv("PATH")}")
+            // Size over speed for the core, which was ~23 MB of code at `opt-level = 3`: optimise for
+            // size (18.5 MB at "z", 20.5 at "s"; the core moves a few keystrokes a second, so the
+            // slower code paths of "z" cost nothing felt) and link the whole dependency graph as one
+            // unit. These override the workspace's `android` profile without touching the NectarLink checkout.
+            environment("CARGO_PROFILE_ANDROID_OPT_LEVEL", "z")
+            environment("CARGO_PROFILE_ANDROID_LTO", "fat")
+            environment("CARGO_PROFILE_ANDROID_CODEGEN_UNITS", "1")
             commandLine(
                 buildList {
-                    addAll(listOf(cargoPath.get(), "ndk", "--platform", "26", "-o", outputDir.get().asFile.path))
+                    addAll(listOf(cargoPath.get(), "ndk", "--platform", "26", "-o", unstripped.path))
                     abis.get().forEach { addAll(listOf("-t", it)) }
                     addAll(listOf("build", "--profile", "android", "--locked", "-p", "nectarlink-ffi"))
                 },
@@ -98,9 +123,24 @@ abstract class CargoNdkBuild : DefaultTask() {
         // Cargo also builds the dependencies that declare a cdylib (iroh, iroh-relay)
         // as shared libraries, and cargo-ndk copies them here. The core links them
         // statically and nothing loads them, so they stay out of the APK.
-        outputDir.get().asFile.walk()
+        unstripped.walk()
             .filter { it.isFile && it.extension == "so" && it.name != "libnectarlink_ffi.so" && it.name != "libc++_shared.so" }
             .forEach { it.delete() }
+
+        // Strip the static symbol table (UniFFI's metadata lives there, so it is kept in
+        // `unstrippedDir` for the bindgen task; at runtime JNA resolves through the dynamic table).
+        val host = when {
+            System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
+            System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+            else -> "linux-x86_64"
+        }
+        val stripTool = File(ndk.get().asFile, "toolchains/llvm/prebuilt/$host/bin/llvm-strip${if (host.startsWith("windows")) ".exe" else ""}")
+        val output = outputDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+        abis.get().forEach { abi ->
+            val target = File(File(output, abi).apply { mkdirs() }, "libnectarlink_ffi.so")
+            File(File(unstripped, abi), "libnectarlink_ffi.so").copyTo(target, overwrite = true)
+            exec.exec { commandLine(stripTool.absolutePath, "--strip-all", target.absolutePath) }
+        }
     }
 }
 
@@ -149,10 +189,12 @@ androidComponents {
             cargoPath.set(rustCargo)
             workspace.set(nectarlinkDir)
             ndk.set(androidComponents.sdkComponents.ndkDirectory)
+            unstrippedDir.set(layout.buildDirectory.dir("unstrippedNdk$suffix"))
+            outputDir.set(layout.buildDirectory.dir("jniLibs/cargoNdkBuild$suffix"))
         }
         val bindgen = tasks.register<UniffiBindgen>("uniffiBindgen$suffix") {
             description = "Generates the Kotlin bindings for the Rust core."
-            library.set(cargo.flatMap { it.outputDir.file("${rustAbis.first()}/libnectarlink_ffi.so") })
+            library.set(cargo.flatMap { it.unstrippedDir.file("${rustAbis.first()}/libnectarlink_ffi.so") })
             cargoPath.set(rustCargo)
             workspace.set(nectarlinkDir)
         }

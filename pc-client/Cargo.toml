@@ -44,7 +44,10 @@ enigo = { version = "0.3", default-features = false }
 [patch.crates-io]
 iroh-mdns-address-lookup = { path = "../nectarlink/third_party/iroh-mdns-address-lookup" }
 
+# Optimise for size: the networking stack (iroh, quinn, rustls) is heavy on generics, and at
+# `opt-level = 3` the client was 26 MB of code. "s" plus whole-graph LTO roughly halves it.
 [profile.release]
-lto = "thin"
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
