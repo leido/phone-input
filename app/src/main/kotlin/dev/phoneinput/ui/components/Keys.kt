@@ -87,27 +87,43 @@ fun KeyRows(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val order = if (handedness == Handedness.Left) MODIFIER_KEYS.reversed() else MODIFIER_KEYS
-            for ((id, label) in order) {
-                KeyCap(
-                    label = label,
-                    enabled = enabled,
-                    selected = id in mods,
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    onClick = { onToggleMod(id) },
-                    description = if (id in mods) stringResource(R.string.a11y_modifier_latched, label) else label,
-                    role = Role.Switch,
-                )
+            // Enter at the thumb end of the row: last for the right hand, first for the left.
+            val left = handedness == Handedness.Left
+            val order = if (left) MODIFIER_KEYS.reversed() else MODIFIER_KEYS
+            val caps = buildList {
+                if (left) add(KeyCapSpec.Enter)
+                for ((id, label) in order) add(KeyCapSpec.Mod(id, label))
+                if (!left) add(KeyCapSpec.Enter)
             }
-            // Enter at the thumb end of the row (it mirrors with the row for the left hand).
-            KeyCap(
-                label = ENTER_KEY.label,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).height(40.dp),
-                onClick = { onPressKey(ENTER_KEY) },
-            )
+            for (cap in caps) {
+                when (cap) {
+                    is KeyCapSpec.Mod -> {
+                        val (id, label) = cap.id to cap.label
+                        KeyCap(
+                            label = label,
+                            enabled = enabled,
+                            selected = id in mods,
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            onClick = { onToggleMod(id) },
+                            description = if (id in mods) stringResource(R.string.a11y_modifier_latched, label) else label,
+                            role = Role.Switch,
+                        )
+                    }
+                    KeyCapSpec.Enter -> KeyCap(
+                        label = ENTER_KEY.label,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        onClick = { onPressKey(ENTER_KEY) },
+                    )
+                }
+            }
         }
     }
+}
+
+private sealed interface KeyCapSpec {
+    data object Enter : KeyCapSpec
+    data class Mod(val id: String, val label: String) : KeyCapSpec
 }
 
 /** A key: 40 dp tall, `clickable` (which never takes focus in touch mode), a primary border when latched. */

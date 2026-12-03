@@ -16,6 +16,7 @@ use anyhow::{Context, Result};
 use nectarlink_core::{Node, NodeConfig, NodeEvent, PairingEvent, Platform, RemoteInput};
 use nectarlink_protocol::DeviceId;
 use nectarlink_protocol::messages::{DeviceInfo, DeviceKind};
+use inject::Key;
 
 mod inject;
 use inject::Injector;
@@ -155,6 +156,33 @@ fn describe_link(link: &nectarlink_core::LinkState) -> String {
     }
 }
 
+/// When the clipboard library can't reach the display (a session it wasn't started in, mostly),
+/// the usual clipboard tools still can: the text goes in over stdin, never on a command line.
+fn write_clipboard_by_tool(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut last = "no clipboard tool".to_owned();
+    for (program, args) in [("wl-copy", &[][..]), ("xclip", &["-selection", "clipboard"][..]), ("xsel", &["--clipboard", "--input"][..])] {
+        match std::process::Command::new(program).args(args).stdin(std::process::Stdio::piped()).spawn() {
+            Ok(mut child) => {
+                if let Some(stdin) = child.stdin.as_mut() {
+                    if let Err(e) = stdin.write_all(text.as_bytes()) {
+                        last = format!("{program}: {e}");
+                        continue;
+                    }
+                }
+                drop(child.stdin.take());
+                match child.wait() {
+                    Ok(status) if status.success() => return Ok(()),
+                    Ok(status) => last = format!("{program} exited with {status}"),
+                    Err(e) => last = format!("{program}: {e}"),
+                }
+            }
+            Err(e) => last = format!("{program}: {e}"),
+        }
+    }
+    Err(last)
+}
+
 /// The core's view of this PC: it takes remote input and the phone's clipboard; nothing else.
 struct InputPlatform {
     injector: Mutex<Injector>,
@@ -181,25 +209,34 @@ impl Platform for InputPlatform {
 
     fn set_clipboard(&self, text: &str) -> Result<(), String> {
         let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.is_none() {
-            *guard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        let via_arboard = (|| -> Result<(), String> {
+            if guard.is_none() {
+                *guard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+            }
+            guard.as_mut().expect("just set").set_text(text.to_owned()).map_err(|e| e.to_string())
+        })();
+        match via_arboard {
+            Ok(()) => Ok(()),
+            Err(e) => write_clipboard_by_tool(text).map_err(|t| format!("{e}; and {t}")),
         }
-        guard.as_mut().expect("just set").set_text(text.to_owned()).map_err(|e| e.to_string())
     }
+
 }
 
 impl InputPlatform {
+    /// Text by way of the clipboard: the PC's own paste is exact for every character,
+    /// whatever the keyboard layout.
+    fn paste_text(&self, text: &str) -> Result<(), String> {
+        self.set_clipboard(text)?;
+        let modifier = if cfg!(target_os = "macos") { Key::Super } else { Key::Ctrl };
+        self.injector.lock().unwrap_or_else(|e| e.into_inner()).combo_for_paste(modifier)
+    }
+
     fn dispatch(&self, input: RemoteInput) -> Result<(), String> {
         match input {
             // Outside its keyboard layout a PC types Unicode one key at a time, unreliably
             // (Linux) or not at all; the clipboard is exact everywhere.
-            RemoteInput::Text { text } => {
-                let mut clip_guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
-                if clip_guard.is_none() {
-                    *clip_guard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
-                }
-                self.injector.lock().unwrap_or_else(|e| e.into_inner()).paste_text(&text, clip_guard.as_mut())
-            }
+            RemoteInput::Text { text } => self.paste_text(&text),
             RemoteInput::Gesture { gesture } => self.injector.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture),
             other => self.injector.lock().unwrap_or_else(|e| e.into_inner()).apply(other),
         }

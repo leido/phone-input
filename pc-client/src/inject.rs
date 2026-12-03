@@ -116,16 +116,11 @@ impl Injector {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture)
     }
 
-    /// Text by way of the clipboard: exact for every character, whatever the keyboard layout.
-    pub fn paste_text(&self, text: &str, clipboard: Option<&mut arboard::Clipboard>) -> Result<(), String> {
-        {
-            let mut s = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            s.release_all();
-        }
-        let clipboard = clipboard.ok_or("no clipboard")?;
-        clipboard.set_text(text.to_owned()).map_err(|e| e.to_string())?;
+    /// Presses paste (Ctrl+V, ⌘V on macOS) once the text is on the clipboard: every character
+    /// arrives, whatever the keyboard layout.
+    pub fn combo_for_paste(&self, modifier: Key) -> Result<(), String> {
         let mut s = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let modifier = if cfg!(target_os = "macos") { Key::Super } else { Key::Ctrl };
+        s.release_all();
         s.combo(&[modifier], Key::Char('v'), false)
     }
 }

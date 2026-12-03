@@ -23,7 +23,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 hostname = "0.4"
 dirs = "6"
-arboard = "3"
+# Native Wayland clipboards (wlroots-based compositors) as well as X11.
+arboard = { version = "3", features = ["wayland-data-control"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # /dev/uinput: works on every compositor (X11, Wayland) without a portal prompt.
