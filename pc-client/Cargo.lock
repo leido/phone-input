@@ -2836,6 +2836,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "arboard",
+ "chrono",
  "dirs",
  "enigo",
  "evdev",
@@ -2843,6 +2844,7 @@ dependencies = [
  "nectarlink-core",
  "nectarlink-protocol",
  "qrcode",
+ "serde",
  "tokio",
  "tracing",
  "tracing-subscriber",

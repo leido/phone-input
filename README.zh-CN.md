@@ -53,7 +53,7 @@ Gradle 用 `cargo ndk` 编译核心（`android` profile：release 优化），�
 ```
 feature/   纯 Kotlin：触控板手势状态机、输入差分 + 输入法合成过滤、文本分块、按键控制器（修饰键、按住的键）、滚动方向
 app/       Compose 界面、NectarLink 核心桥接、设置
-pc-client/ 电脑接收端：Rust，链接同一份核心，注入输入，二维码配对
+pc-client/ 电脑接收端：Rust，链接同一份核心，注入输入；命令行版 + 桌面版（Tauri：窗口与托盘图标）
 nectarlink/  子模块：Rust 核心（MPL-2.0）
 docs/      设计文档与视觉稿
 .github/   构建：Android APK + Linux/Windows/macOS 电脑端安装包
@@ -63,7 +63,7 @@ docs/      设计文档与视觉稿
 
 两种让电脑接收输入的方式：
 
-- **Phone Input for PC**（[`pc-client/`](pc-client/)）—— 本项目自带的接收端：一个很小的 Rust 程序，在终端打印配对二维码，自己注入键鼠输入（Linux 走 `/dev/uinput`，Windows/macOS 走系统 API）。不需要 NectarLink 桌面端。Linux（.deb、tar）、Windows、macOS 的安装包由 GitHub Actions 产出；见 [`pc-client/README.md`](pc-client/README.md)。
+- **Phone Input for PC**（[`pc-client/`](pc-client/)）—— 本项目自带的接收端，有**桌面版**（窗口里显示配对二维码和手机状态，**托盘图标**随连接状态变色）和**命令行版**。它自己注入键鼠输入（Linux 走 `/dev/uinput`，Windows/macOS 走系统 API），不需要 NectarLink 桌面端。Linux（.deb、AppImage）、Windows、macOS 的安装包由 GitHub Actions 产出；见 [`pc-client/README.md`](pc-client/README.md)。
 - **NectarLink 桌面端** —— 完整的伴侣软件，在那里允许后同样接收本手机的输入。
 
 ## 还需要跑别的吗？

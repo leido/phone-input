@@ -74,7 +74,8 @@ With one PC online, the app opens straight on its pad.
 feature/   pure Kotlin: the touchpad gesture state machine, typing diff + IME composition
            filtering, text chunking, input controller (modifiers, held buttons), scroll direction
 app/       Compose UI, the NectarLink core bridge, preferences
-pc-client/ the PC receiver: Rust, links the same core, injects input, QR pairing
+pc-client/ the PC receiver: Rust, links the same core, injects input; a terminal
+           front end and a desktop app (Tauri: window + tray icon)
 nectarlink/  submodule: the Rust core (MPL-2.0)
 docs/      design document and mock-ups
 .github/   the build: Android APK + PC packages for Linux/Windows/macOS
@@ -85,11 +86,12 @@ docs/      design document and mock-ups
 Two ways to have a PC that takes the input:
 
 - **Phone Input for PC** ([`pc-client/`](pc-client/)) — this project's own
-  receiver: a small Rust program that prints a pairing QR code in the
-  terminal and injects keyboard and mouse input itself (`/dev/uinput` on
-  Linux, the platform API on Windows/macOS). No NectarLink desktop app needed.
-  Packages for Linux (.deb, tar), Windows and macOS come out of the GitHub
-  Actions build; see [`pc-client/README.md`](pc-client/README.md).
+  receiver, as a **desktop app** (a window with the pairing QR code and the
+  phones, plus a **tray icon** that shows whether a phone is online) or a
+  **command-line** program. It injects keyboard and mouse input itself
+  (`/dev/uinput` on Linux, the platform API on Windows/macOS); no NectarLink
+  desktop app needed. Installers for Linux (.deb, AppImage), Windows and
+  macOS come out of the GitHub Actions build; see [`pc-client/README.md`](pc-client/README.md).
 - **NectarLink** desktop app — the full companion, which also accepts this
   phone's input once you allow it there.
 

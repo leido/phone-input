@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Phone Input</title>
+<style>
+  :root { --bg:#17130e; --surface:#241f1a; --high:#2e2924; --fg:#ebe1d9; --muted:#d5c3b5; --line:#51453a; --primary:#ffb95f; --on-primary:#4a2800; }
+  @media (prefers-color-scheme: light) { :root { --bg:#fff8f3; --surface:#f5ece4; --high:#efe6de; --fg:#1f1b16; --muted:#51453a; --line:#d5c3b5; --primary:#8a5100; --on-primary:#fff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; }
+  main { padding:20px; display:flex; flex-direction:column; gap:16px; height:100vh; }
+  h1 { font-size:18px; font-weight:600; margin:0; }
+  .sub { color:var(--muted); font-size:12px; margin-top:2px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:14px; }
+  .qr { display:flex; gap:14px; align-items:center; }
+  .qr .code { width:180px; height:180px; flex:none; background:#fff; border-radius:12px; padding:8px; }
+  .qr .code svg { width:100%; height:100%; display:block; }
+  .qr .code.pending { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; text-align:center; }
+  .qr .text { flex:1; min-width:0; }
+  .qr .link { font:11px/1.4 ui-monospace,Menlo,Consolas,monospace; word-break:break-all; color:var(--muted); margin:8px 0; user-select:all; }
+  button { font:inherit; background:var(--primary); color:var(--on-primary); border:0; border-radius:999px; padding:8px 16px; cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; color:var(--primary); border:1px solid var(--line); font-weight:500; }
+  h2 { font-size:13px; font-weight:600; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
+  .phone { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .phone:first-of-type { border-top:0; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); flex:none; }
+  .dot.on { background:var(--primary); }
+  .phone .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .phone .rtt { color:var(--muted); font-size:12px; }
+  .empty { color:var(--muted); font-size:13px; }
+  #log { margin:0; padding:0; list-style:none; font:12px/1.6 ui-monospace,Menlo,Consolas,monospace; color:var(--muted); max-height:150px; overflow:auto; }
+  #log .t { color:var(--line); margin-right:8px; }
+  #log .err { color:#ffb4ab; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Phone Input <span class="sub" id="pc"></span></h1>
+    <div class="sub">用手机上的 Phone Input「添加电脑 › 扫码」扫描这个二维码。</div>
+  </div>
+
+  <section class="card">
+    <div class="qr">
+      <div class="code pending" id="code">正在启动…</div>
+      <div class="text">
+        <h2>配对</h2>
+        <div class="sub" id="pairHint">配对即授权：扫过码的手机可以直接发送输入。</div>
+        <div class="link" id="link"></div>
+        <button class="ghost" id="again">重新生成二维码</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>手机</h2>
+    <div id="phones"><div class="empty">还没有手机配对。</div></div>
+  </section>
+
+  <section class="card">
+    <h2>动态</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script>
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+  const $ = (id) => document.getElementById(id);
+
+  function log(text, err) {
+    const li = document.createElement('li');
+    const t = new Date();
+    const hh = String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0') + ':' + String(t.getSeconds()).padStart(2,'0');
+    li.innerHTML = `<span class="t">${hh}</span>`;
+    const span = document.createElement('span'); span.textContent = text; if (err) span.className = 'err';
+    li.appendChild(span);
+    $('log').prepend(li);
+    while ($('log').children.length > 50) $('log').lastChild.remove();
+  }
+
+  async function showQr() {
+    const link = await invoke('pairing_link');
+    if (!link) return;
+    const svg = await invoke('qr', { link });
+    $('code').className = 'code'; $('code').innerHTML = svg;
+    $('link').textContent = link;
+  }
+
+  function renderPhones(phones) {
+    const box = $('phones'); box.innerHTML = '';
+    if (!phones.length) { box.innerHTML = '<div class="empty">还没有手机配对。</div>'; return; }
+    for (const p of phones) {
+      const row = document.createElement('div'); row.className = 'phone';
+      const dot = document.createElement('span'); dot.className = 'dot' + (p.online ? ' on' : '');
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = p.name;
+      const rtt = document.createElement('span'); rtt.className = 'rtt'; rtt.textContent = p.online ? (p.rtt_ms + ' ms') : '离线';
+      row.append(dot, name, rtt); box.appendChild(row);
+    }
+  }
+
+  $('again').onclick = async () => { try { await invoke('pair_again'); await showQr(); } catch (e) { log(String(e), true); } };
+
+  listen('notice', (e) => log(e.payload.text));
+  listen('ready', async () => { try { for (const n of await invoke('notices')) log(n.text); renderPhones(await invoke('phones')); } catch (e) { log(String(e), true); } });
+  listen('error', (e) => log(e.payload, true));
+  listen('phones', (e) => renderPhones(e.payload));
+  (async () => {
+    try {
+      for (const n of await invoke('notices')) log(n.text);
+      renderPhones(await invoke('phones'));
+      await showQr();
+    } catch (e) { log(String(e), true); }
+  })();
+</script>
+</body>
+</html>

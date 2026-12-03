@@ -8,6 +8,10 @@ license = "GPL-3.0-or-later"
 description = "The PC side of Phone Input: takes touchpad and keyboard input from the phone over NectarLink's protocol"
 publish = false
 
+[lib]
+name = "phone_input_pc"
+path = "src/lib.rs"
+
 [[bin]]
 name = "phone-input-pc"
 path = "src/main.rs"
@@ -21,6 +25,8 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 hostname = "0.4"
 dirs = "6"
 # Native Wayland clipboards (wlroots-based compositors) as well as X11.

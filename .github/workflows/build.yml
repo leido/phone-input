@@ -198,10 +198,88 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  gui:
+    name: PC app (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+          - name: windows-x86_64
+            os: windows-2022
+          - name: macos-universal
+            os: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Linux libraries Tauri links (WebKitGTK, tray, SVG)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: ${{ matrix.target || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: pc-client/gui/src-tauri/Cargo.lock
+          key: gui-${{ matrix.name }}
+
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+
+      - name: Build the app and its installers
+        if: runner.os != 'macOS'
+        run: cargo tauri build
+        working-directory: pc-client/gui/src-tauri
+
+      - name: Build the app and its installers (universal macOS)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo tauri build --target universal-apple-darwin
+        working-directory: pc-client/gui/src-tauri
+
+      - name: Collect
+        shell: bash
+        run: |
+          set -e
+          mkdir -p out
+          VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
+          VERSION="${VERSION#v}"
+          [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
+          BUNDLE=pc-client/gui/src-tauri/target/release/bundle
+          [ -d "$BUNDLE" ] || BUNDLE=pc-client/gui/src-tauri/target/universal-apple-darwin/release/bundle
+          for f in "$BUNDLE"/deb/*.deb "$BUNDLE"/appimage/*.AppImage "$BUNDLE"/msi/*.msi "$BUNDLE"/nsis/*.exe "$BUNDLE"/macos/*.app "$BUNDLE"/dmg/*.dmg; do
+            [ -e "$f" ] || continue
+            base="$(basename "$f")"
+            case "$base" in
+              *.app) tar czf "out/PhoneInputPC-${VERSION}-${{ matrix.name }}-app.tar.gz" -C "$(dirname "$f")" "$base" ;;
+              *) ext="${base##*.}"; cp "$f" "out/PhoneInputPC-${VERSION}-${{ matrix.name }}.${ext}" ;;
+            esac
+          done
+          ls -la out
+          cd out && (sha256sum * > SHA256SUMS.txt 2>/dev/null || shasum -a 256 * > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-input-pc-app-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, pc]
+    needs: [android, pc, gui]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

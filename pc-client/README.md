@@ -19,10 +19,25 @@ desktop app**.
   the table below); the combos are the usual ones and may need adjusting to
   your window manager's keybindings.
 
+## Two front ends
+
+- **Desktop app** (`phone-input-pc-gui`, [gui/](gui/)): a window with the pairing
+  QR code, the phones and a log, and a **tray icon** that is grey with no phone
+  and blue while one is online (click it to show the window; the menu has
+  *Show window* and *Quit*). Built with Tauri; the installers (.deb, AppImage,
+  Windows installers, macOS app) come out of the GitHub Actions build.
+- **Command line** (`phone-input-pc`): the same receiver in a terminal, the QR
+  code printed as characters. For servers and scripts.
+
+Both use the same identity (`~/.local/share/phone-input-pc/`), so a phone paired
+with one works with the other — run one at a time (they would otherwise both
+listen for it).
+
 ## Run
 
 ```
-phone-input-pc
+phone-input-pc          # terminal
+phone-input-pc-gui      # window + tray
 ```
 
 It prints the pairing QR code, then logs the phones that pair and connect.
