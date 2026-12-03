@@ -85,7 +85,9 @@ jobs:
       - name: Collect
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/PhoneInput-${{ github.ref_name }}.apk
+          VERSION="$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//')"
+          [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
+          cp app/build/outputs/apk/release/app-release.apk "out/PhoneInput-${VERSION}.apk"
           cp app/build/outputs/apk/release/app-release.apk out/PhoneInput-latest.apk
           shasum -a 256 out/*.apk > out/SHA256SUMS.txt
 
@@ -150,7 +152,8 @@ jobs:
           mkdir -p out
           BIN=pc-client/target/${{ matrix.target }}/release/phone-input-pc
           [ -f "$BIN" ] || BIN=pc-client/target/${{ matrix.target }}/release/phone-input-pc.exe
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//')"
+          [ -n "$VERSION" ] || VERSION="0.0.0~${GITHUB_SHA::7}"
           NAME="PhoneInputPC-${VERSION}-${{ matrix.name }}"
           if [[ "${{ matrix.name }}" == windows-* ]]; then
             cp "$BIN" "out/phone-input-pc.exe"

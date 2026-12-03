@@ -498,16 +498,18 @@ mod platform {
 }
 
 // ---- Windows, macOS: enigo ----
+//
+// `Enigo` isn't `Send` (it holds a CoreGraphics event source on macOS), and the
+// core calls from its own threads, so one is made per call: cheap enough at
+// input rates.
 
 #[cfg(not(target_os = "linux"))]
 mod platform {
     use super::Key;
-    use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key as EKey, Settings};
+    use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key as EKey, Keyboard, Mouse, Settings};
     use nectarlink_protocol::messages::MouseButton;
 
-    pub struct Backend {
-        enigo: Enigo,
-    }
+    pub struct Backend;
 
     fn ekey(key: Key) -> EKey {
         use EKey::*;
@@ -547,53 +549,59 @@ mod platform {
 
     impl Backend {
         pub fn new() -> Result<Self, String> {
-            Enigo::new(&Settings::default()).map(|enigo| Self { enigo }).map_err(|e| e.to_string())
+            Ok(Self)
+        }
+
+        fn enigo(&self) -> Result<Enigo, String> {
+            Enigo::new(&Settings::default()).map_err(|e| e.to_string())
         }
 
         pub fn move_mouse(&mut self, dx: i32, dy: i32) -> Result<(), String> {
-            self.enigo.move_mouse(dx, dy, Coordinate::Relative).map_err(|e| e.to_string())
+            self.enigo()?.move_mouse(dx, dy, Coordinate::Rel).map_err(|e| e.to_string())
         }
 
         pub fn scroll(&mut self, dx: i32, dy: i32) -> Result<(), String> {
+            let mut enigo = self.enigo()?;
             if dy != 0 {
-                self.enigo.scroll(dy, Axis::Vertical).map_err(|e| e.to_string())?;
+                enigo.scroll(dy, Axis::Vertical).map_err(|e| e.to_string())?;
             }
             if dx != 0 {
-                self.enigo.scroll(dx, Axis::Horizontal).map_err(|e| e.to_string())?;
+                enigo.scroll(dx, Axis::Horizontal).map_err(|e| e.to_string())?;
             }
             Ok(())
         }
 
         pub fn button_click(&mut self, b: MouseButton) -> Result<(), String> {
-            self.enigo.button(button(b), Direction::Click).map_err(|e| e.to_string())
+            self.enigo()?.button(button(b), Direction::Click).map_err(|e| e.to_string())
         }
 
         pub fn button_press(&mut self, b: MouseButton) -> Result<(), String> {
-            self.enigo.button(button(b), Direction::Press).map_err(|e| e.to_string())
+            self.enigo()?.button(button(b), Direction::Press).map_err(|e| e.to_string())
         }
 
         pub fn button_release(&mut self, b: MouseButton) -> Result<(), String> {
-            self.enigo.button(button(b), Direction::Release).map_err(|e| e.to_string())
+            self.enigo()?.button(button(b), Direction::Release).map_err(|e| e.to_string())
         }
 
         pub fn key_press(&mut self, key: Key) -> Result<(), String> {
-            self.enigo.key(ekey(key), Direction::Press).map_err(|e| e.to_string())
+            self.enigo()?.key(ekey(key), Direction::Press).map_err(|e| e.to_string())
         }
 
         pub fn key_release(&mut self, key: Key) -> Result<(), String> {
-            self.enigo.key(ekey(key), Direction::Release).map_err(|e| e.to_string())
+            self.enigo()?.key(ekey(key), Direction::Release).map_err(|e| e.to_string())
         }
 
         pub fn key_click(&mut self, key: Key) -> Result<(), String> {
-            self.enigo.key(ekey(key), Direction::Click).map_err(|e| e.to_string())
+            self.enigo()?.key(ekey(key), Direction::Click).map_err(|e| e.to_string())
         }
 
         pub fn release_all(&mut self) {
-            let _ = self.enigo.key(EKey::Control, Direction::Release);
-            let _ = self.enigo.key(EKey::Alt, Direction::Release);
-            let _ = self.enigo.key(EKey::Shift, Direction::Release);
-            let _ = self.enigo.key(EKey::Meta, Direction::Release);
-            let _ = self.enigo.button(Button::Left, Direction::Release);
+            let Ok(mut enigo) = self.enigo() else { return };
+            let _ = enigo.key(EKey::Control, Direction::Release);
+            let _ = enigo.key(EKey::Alt, Direction::Release);
+            let _ = enigo.key(EKey::Shift, Direction::Release);
+            let _ = enigo.key(EKey::Meta, Direction::Release);
+            let _ = enigo.button(Button::Left, Direction::Release);
         }
     }
 }
