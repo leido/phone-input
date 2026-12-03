@@ -27,6 +27,6 @@ echo "Phone Input for PC: add yourself to the 'input' group to inject input:  su
 echo "then log out and back in (or run: sudo udevadm control --reload && sudo udevadm trigger)."
 POST
 chmod 755 "$ROOT/DEBIAN/postinst"
-dpkg-deb --build --root-owner-group "$ROOT" "$OUT"
+dpkg-deb --build --root-owner-group -Zxz "$ROOT" "$OUT"
 rm -rf "$ROOT"
 echo "built $OUT"
