@@ -42,7 +42,7 @@
         "depends": [
           "libc6"
         ],
-        "postInstallscript": "postinst.sh"
+        "post-install-script": "postinst.sh"
       }
     },
     "resources": [
