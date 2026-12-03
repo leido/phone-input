@@ -182,7 +182,15 @@ jobs:
             tar czf "$NAME.tar.gz" "$NAME"
           fi
           mv *.tar.gz *.deb out/ 2>/dev/null || true
-          cd out && shasum -a 256 * > SHA256SUMS.txt
+          cd out
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum * > SHA256SUMS.txt
+          elif command -v shasum >/dev/null 2>&1; then
+            shasum -a 256 * > SHA256SUMS.txt
+          else
+            : > SHA256SUMS.txt
+            for f in *; do echo "$(certutil -hashfile "$f" SHA256 | sed -n 2p | tr -d ' ')  $f" >> SHA256SUMS.txt; done
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
