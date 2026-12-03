@@ -45,7 +45,10 @@ jobs:
       # The runner image already has the Android SDK (ANDROID_HOME set); add what this app
       # builds against. (`android-actions/setup-android` fails on current images.)
       - name: SDK pieces the app builds against
-        run: yes | sdkmanager --licenses >/dev/null && sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.14904198"
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.14904198"
 
       - name: Rust (the core the app links)
         uses: dtolnay/rust-toolchain@master
