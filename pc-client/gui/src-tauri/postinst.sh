@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Phone Input for PC injects through /dev/uinput: let the `input` group write it.
 set -e
-RULE="/usr/lib/Phone Input/60-phone-input-uinput.rules"
-if [ -f "$RULE" ]; then
+RULE="$(find "/usr/lib/Phone Input" -name 60-phone-input-uinput.rules 2>/dev/null | head -1)"
+if [ -n "$RULE" ] && [ -f "$RULE" ]; then
   cp "$RULE" /etc/udev/rules.d/60-phone-input-uinput.rules
   udevadm control --reload 2>/dev/null || true
   udevadm trigger --subsystem-match=misc 2>/dev/null || true
