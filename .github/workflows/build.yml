@@ -189,7 +189,7 @@ jobs:
             shasum -a 256 * > SHA256SUMS.txt
           else
             : > SHA256SUMS.txt
-            for f in *; do echo "$(certutil -hashfile "$f" SHA256 | sed -n 2p | tr -d ' ')  $f" >> SHA256SUMS.txt; done
+            for f in *; do echo "$(certutil -hashfile "$f" SHA256 | sed -n 2p | tr -d ' \')  $f" >> SHA256SUMS.txt; done
           fi
 
       - uses: actions/upload-artifact@v4
