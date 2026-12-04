@@ -6,8 +6,9 @@ package dev.phoneinput.feature.remote
  * change of it becomes the keys that make the same change there.
  *
  * The mirror has a base: where the PC's cursor was when the field was last
- * cleared. Field position 0 is that base, and [pcCursor] is where the PC's
- * cursor is now, counted from it. Text the PC had before the base, or edits
+ * cleared. Field position 0 is that base; [pcText] is what the PC has from
+ * there, and [pcCursor] where its cursor is in it. The field's committed text
+ * is where it should end up. Text the PC had before the base, or edits
  * made on the PC itself (a click, a Tab), are outside the mirror: the field is
  * cleared then, and the base moves to wherever the PC's cursor is.
  *
@@ -16,18 +17,20 @@ package dev.phoneinput.feature.remote
  * counts characters.
  */
 data class LiveTyping(
-    /** The field before the change. */
-    val before: TypingState,
-    /** The field after it. */
-    val after: TypingState,
-    /** Where the PC's cursor is, in [before]'s committed text. */
+    /** What the PC has, from the mirror's base on. */
+    val pcText: String,
+    /** What the field's committed text is now: what the PC should have. */
+    val target: String,
+    /** Where the PC's cursor is, in [pcText]. */
     val pcCursor: Int,
+    /** Where the field's cursor is, in [target]. */
+    val targetCursor: Int,
 ) {
     /** The keys to send, in order. */
     val steps: List<Step> = plan()
 
-    /** Where the PC's cursor is once they are sent: where the field's cursor is now. */
-    val cursor: Int = after.committedCursor()
+    /** Where the PC's cursor is once they are sent: where the field's cursor is. */
+    val cursor: Int = targetCursor.coerceIn(0, target.length)
 
     sealed class Step {
         /** Backspace [count] times: the cursor goes back with each. */
@@ -41,10 +44,10 @@ data class LiveTyping(
     }
 
     private fun plan(): List<Step> {
-        val old = before.committedText()
-        val new = after.committedText()
+        val old = pcText
+        val new = target
         val from = pcCursor.coerceIn(0, old.length)
-        val to = after.committedCursor().coerceIn(0, new.length)
+        val to = targetCursor.coerceIn(0, new.length)
         // Nothing changed but the cursor: the PC's cursor follows it.
         if (old == new) return moves(old, from, to)
         // A Backspace at the cursor: what was before it is gone, and the cursor came back with it.

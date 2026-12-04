@@ -14,6 +14,28 @@ use nectarlink_core::{RemoteInput, TouchGesture};
 use platform::Backend;
 use nectarlink_protocol::messages::{ButtonAction, KeyMod, MouseButton};
 
+/// The X keysym name of a protocol key that the Wayland virtual keyboard has a slot for.
+#[cfg(target_os = "linux")]
+fn virtual_keyboard_keysym(name: &str) -> Option<&'static str> {
+    Some(match name.trim().to_ascii_lowercase().as_str() {
+        "enter" | "return" => "Return",
+        "backspace" => "BackSpace",
+        "tab" => "Tab",
+        "escape" | "esc" => "Escape",
+        "delete" | "del" => "Delete",
+        "left" => "Left",
+        "right" => "Right",
+        "up" => "Up",
+        "down" => "Down",
+        "home" => "Home",
+        "end" => "End",
+        "page_up" | "pageup" | "pgup" => "Prior",
+        "page_down" | "pagedown" | "pgdn" => "Next",
+        "space" => "space",
+        _ => return None,
+    })
+}
+
 /// A key as the protocol names it, resolved for this platform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -245,6 +267,16 @@ impl State {
 
     fn key(&mut self, name: &str, mods: &[KeyMod]) -> Result<(), String> {
         let modifiers: Vec<Key> = mods.iter().map(|m| Key::from(*m)).collect();
+        // An unmodified navigation key goes by the same keyboard as typed text where there is
+        // one (`wayland.rs`): text and the Backspaces and arrows around it then keep their
+        // order, which a second device (uinput) doesn't guarantee.
+        if modifiers.is_empty() {
+            if let Some(keysym) = virtual_keyboard_keysym(name) {
+                if self.backend()?.key_by_virtual_keyboard(keysym) {
+                    return Ok(());
+                }
+            }
+        }
         let key = match Key::resolve(name) {
             Some(k) => k,
             None => return match name {
@@ -503,6 +535,11 @@ mod platform {
                 .build()
                 .map_err(|e| format!("{e} (on Linux the user must be able to write /dev/uinput: an udev rule or the input group)"))?;
             Ok(device)
+        }
+
+        /// Presses a key by keysym name through the Wayland keyboard; `false` where there is none.
+        pub fn key_by_virtual_keyboard(&self, keysym: &str) -> bool {
+            self.wayland.as_ref().is_some_and(|w| w.key(keysym, KeyDirection::PressRelease).is_ok())
         }
 
         /// Types through that path (uinput only has the PC's layout); `Ok(false)` without it.

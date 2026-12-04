@@ -9,7 +9,7 @@
 //!
 //! | Compositors | Protocol | What it gives |
 //! | --- | --- | --- |
-//! | Sway, Hyprland, niri, river, Wayfire, labwc (wlroots) | `zwp_virtual_keyboard_v1`, `zwlr_virtual_pointer_v1` | any character (the client brings a keymap that has it); pointer too; no permission prompt |
+//! | Sway, Hyprland, niri, river, Wayfire, labwc (wlroots) | `zwp_virtual_keyboard_v1`, `zwlr_virtual_pointer_v1` | ASCII and the commonest Chinese characters, typed as keys; other text pasted; pointer too; no permission prompt |
 //! | GNOME 46+, KDE Plasma 6, COSMIC | libei through the XDG RemoteDesktop portal | the keys of the PC's own layout (ASCII, in practice) and the pointer; one consent dialog, remembered |
 //! | GNOME before 46, KDE Plasma 5, X11 | — | uinput only; text by paste |
 //!
@@ -30,8 +30,8 @@ use wdotool_core::{Backend, KeyDirection, MouseButton};
 /// How text is typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEngine {
-    /// `zwp_virtual_keyboard_v1` with this app's own keymap (`virtual_keyboard.rs`):
-    /// a slot per character, so every character arrives.
+    /// `zwp_virtual_keyboard_v1` with this app's own, fixed keymap (`virtual_keyboard.rs`):
+    /// ASCII and the commonest Chinese characters are keys; other text is pasted.
     VirtualKeyboard,
     /// libei: the compositor's own keymap decides what can be typed.
     Libei,
@@ -159,7 +159,9 @@ impl Wayland {
     /// this session can't type these characters (libei, with text outside the PC's
     /// layout), so the text should go by the clipboard instead.
     pub fn type_text(&self, text: &str) -> Result<bool, String> {
-        let typed = if self.keyboard.available() {
+        // Typed as keys where the keymap has every character; pasted otherwise (see
+        // `virtual_keyboard.rs` for why the keymap does not grow instead).
+        let typed = if self.keyboard.available() && self.keyboard.covers(text) {
             self.keyboard.type_text(text)?;
             true
         } else {

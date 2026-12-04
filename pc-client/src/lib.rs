@@ -50,7 +50,7 @@ impl std::fmt::Display for TextInput {
         let text = match self {
             TextInput::PlatformApi => "the platform's keyboard API (any character)",
             #[cfg(target_os = "linux")]
-            TextInput::WaylandVirtualKeyboard => "Wayland virtual keyboard (any character)",
+            TextInput::WaylandVirtualKeyboard => "Wayland virtual keyboard (ASCII and common Chinese typed; other text pasted)",
             #[cfg(target_os = "linux")]
             TextInput::WaylandLibei => "libei through the desktop portal (the PC's layout; other text is pasted)",
             TextInput::ClipboardOnly => "clipboard and paste only",
@@ -389,7 +389,11 @@ impl InputPlatform {
             // Typed where a path reaches every character (Linux: `wayland.rs`; elsewhere:
             // the platform's API). Otherwise by the clipboard, which is exact everywhere —
             // and, as the phone types along, pasted once per pause rather than once per piece.
-            RemoteInput::Text { text } => match self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text) {
+            RemoteInput::Text { text } => {
+                let typed = self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text);
+                // Never the text itself (protocol §11): how much, to see it arrive.
+                tracing::debug!("typing {} character(s)", text.chars().count());
+                match typed {
                 Ok(true) => {
                     self.flush_paste()?;
                     Ok(())
@@ -400,6 +404,7 @@ impl InputPlatform {
                     self.paste_later(&text)
                 }
                 Err(e) => Err(e),
+                }
             },
             // Anything else comes after the text before it.
             RemoteInput::Gesture { gesture } => {
@@ -454,13 +459,50 @@ impl InputPlatform {
     }
 
     /// Text by way of the clipboard: the PC's own paste is exact for every character,
-    /// whatever the keyboard layout.
+    /// whatever the keyboard layout. What the clipboard held before is put back afterwards
+    /// ([CLIPBOARD_RESTORE_DELAY]), so copying on the PC survives the phone's typing.
     fn paste_text(&self, text: &str) -> Result<(), String> {
+        let saved = self.clipboard_text();
         self.set_clipboard(text)?;
         let modifier = if cfg!(target_os = "macos") { Key::Super } else { Key::Ctrl };
-        self.injector.lock().unwrap_or_else(|e| e.into_inner()).combo_for_paste(modifier)
+        self.injector.lock().unwrap_or_else(|e| e.into_inner()).combo_for_paste(modifier)?;
+        if let (Some(saved), Some(me)) = (saved, self.me.get().cloned()) {
+            let pasted = text.to_owned();
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn(async move {
+                    tokio::time::sleep(CLIPBOARD_RESTORE_DELAY).await;
+                    if let Some(me) = me.upgrade() {
+                        let _ = tokio::task::spawn_blocking(move || me.restore_clipboard(&saved, &pasted)).await;
+                    }
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// What the clipboard holds, if it is text and the clipboard can be read.
+    fn clipboard_text(&self) -> Option<String> {
+        let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            *guard = Some(arboard::Clipboard::new().ok()?);
+        }
+        guard.as_mut()?.get_text().ok().filter(|t| !t.is_empty())
+    }
+
+    /// Puts [saved] back, unless the clipboard has moved on since [pasted] went in.
+    fn restore_clipboard(&self, saved: &str, pasted: &str) -> Result<(), String> {
+        let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
+        let clipboard = guard.as_mut().ok_or("no clipboard")?;
+        if clipboard.get_text().ok().as_deref() != Some(pasted) {
+            return Ok(());
+        }
+        clipboard.set_text(saved.to_owned()).map_err(|e| e.to_string())
     }
 }
+
+/// How long after a paste the clipboard gets its previous content back: the focused
+/// application reads the clipboard when it handles the paste, which is not instant.
+const CLIPBOARD_RESTORE_DELAY: Duration = Duration::from_millis(800);
 
 /// When the clipboard library can't reach the display (a session it wasn't started in, mostly),
 /// the usual clipboard tools still can: the text goes in over stdin, never on a command line.

@@ -284,8 +284,8 @@ class InputControllerTest {
 
     // ---- Live typing: the field as a mirror (LiveTyping) ----
 
-    private fun plan(old: String, new: String, pcCursor: Int = old.length, cursor: Int = new.length, oldState: TypingState = TypingState(old, cursor = pcCursor)) =
-        LiveTyping(oldState, TypingState(new, cursor = cursor), pcCursor)
+    private fun plan(old: String, new: String, pcCursor: Int = old.length, cursor: Int = new.length) =
+        LiveTyping(old, new, pcCursor, cursor)
 
     @Test fun liveTypingAtTheEndTypes() {
         val p = plan("hell", "hello")
@@ -339,13 +339,34 @@ class InputControllerTest {
 
     @Test fun liveComposingStaysHereAndTheCommitArrivesWhole() {
         // "abc" committed, "nih" composing at the end: nothing goes out.
-        val composing = TypingState("abcnih", 3, 6, cursor = 6)
-        val p = LiveTyping(composing, TypingState("abcni", 3, 5, cursor = 5), 3)
-        assertTrue(p.steps.toString(), p.steps.isEmpty())
-        // The candidate: "你好" replaces the pinyin.
-        val done = LiveTyping(composing, TypingState("abc你好", cursor = 5), 3)
-        assertEquals(listOf(LiveTyping.Step.Type("你好")), done.steps)
-        assertEquals(5, done.cursor)
+        // Typing "nih" after "abc" sends nothing; the candidate then adds to what the PC has.
+        c.onTypingChange(TypingState.Empty, TypingState("abc"), live = true)
+        c.onTypingChange(TypingState("abc"), TypingState("abcnih", 3, 6, cursor = 6), live = true)
+        c.onTypingChange(TypingState("abcnih", 3, 6, cursor = 6), TypingState("abcni", 3, 5, cursor = 5), live = true)
+        assertEquals(listOf("text:abc"), sink.calls)
+        c.onTypingChange(TypingState("abcni", 3, 5, cursor = 5), TypingState("abc你好", cursor = 5), live = true)
+        assertEquals(listOf("text:abc", "text:你好"), sink.calls)
+        assertEquals("abc你好", c.pcText)
+        assertEquals(5, c.pcCursor)
+    }
+
+    @Test fun liveImeRecomposingCommittedTextKeepsItOnThePc() {
+        // "你好" is committed; the IME then takes it back into a composition of "你好世界".
+        c.onTypingChange(TypingState.Empty, TypingState("你好"), live = true)
+        sink.calls.clear()
+        c.onTypingChange(TypingState("你好"), TypingState("你好世界", 0, 4, cursor = 4), live = true)
+        assertTrue("nothing deleted while the IME re-composes", sink.calls.isEmpty())
+        assertEquals("你好", c.pcText)
+        // The commit types only what was added.
+        c.onTypingChange(TypingState("你好世界", 0, 4, cursor = 4), TypingState("你好世界", cursor = 4), live = true)
+        assertEquals(listOf("text:世界"), sink.calls)
+        assertEquals("你好世界", c.pcText)
+        // Taking "世界" back to compose it, then cancelling it: nothing, then its deletion.
+        c.onTypingChange(TypingState("你好世界"), TypingState("你好世界", 2, 4, cursor = 4), live = true)
+        assertEquals(listOf("text:世界"), sink.calls)
+        c.onTypingChange(TypingState("你好世界", 2, 4, cursor = 4), TypingState("你好", cursor = 2), live = true)
+        assertEquals(listOf("text:世界", "key:backspace:", "key:backspace:"), sink.calls)
+        assertEquals("你好", c.pcText)
     }
 
     @Test fun liveNoChangeSendsNothing() {

@@ -53,22 +53,41 @@ val KEYS_OUTSIDE_THE_FIELD: Set<String> = setOf(
 class InputController(private val sink: RemoteSink) {
     private val latched = LinkedHashSet<String>()
 
-    /** Live typing: where the PC's cursor is, counted from the base (see [LiveTyping]). */
+    /** Live typing: what the PC has from the mirror's base (see [LiveTyping]). */
+    var pcText: String = ""
+        private set
+
+    /** Live typing: where the PC's cursor is in [pcText]. */
     var pcCursor: Int = 0
         private set
 
     /** Live typing: the field was cleared, so the base is wherever the PC's cursor is now. */
     fun resetLive() {
+        pcText = ""
         pcCursor = 0
     }
 
     /**
-     * Live typing: the keys that make the change from [before] to [after] on the PC, sent
-     * in order; the PC's cursor is where the field's is afterwards.
+     * Live typing: the keys that make the PC's text and cursor match the field's
+     * committed text and cursor, sent in order.
+     *
+     * One change is not made: an IME that takes the text it had just committed back
+     * into its composition (Sogou and Baidu re-compose a sentence from its start) shows
+     * it as composing, not gone. The PC keeps that text until the composition commits,
+     * and only what the commit adds is typed — instead of deleting and retyping it.
      */
-    fun sendLive(before: TypingState, after: TypingState) {
-        val typing = LiveTyping(before, after, pcCursor)
+    fun sendLive(after: TypingState) {
+        val target = after.committedText()
+        val recomposing = after.composing &&
+            target.length < pcText.length && pcText.startsWith(target) &&
+            after.compositionStart == target.length
+        if (recomposing) {
+            latched.clear()
+            return
+        }
+        val typing = LiveTyping(pcText, target, pcCursor, after.committedCursor())
         for (step in typing.steps) sendStep(step)
+        pcText = target
         pcCursor = typing.cursor
         latched.clear()
     }
@@ -179,7 +198,7 @@ class InputController(private val sink: RemoteSink) {
             latched.clear()
             return TypingResult(edit, asShortcut = true)
         }
-        if (live) sendLive(before, after)
+        if (live) sendLive(after)
         return TypingResult(edit, asShortcut = false)
     }
 

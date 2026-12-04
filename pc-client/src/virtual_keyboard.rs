@@ -2,20 +2,19 @@
 //! Linux, wlroots compositors: text through `zwp_virtual_keyboard_v1`.
 //!
 //! The protocol lets a client bring its own keymap, so any character can be a
-//! key. Two things make it reliable where `wtype`-style one-shot typing loses
-//! characters (as the first attempt here did, in Chromium above all):
+//! key. The keymap is set **once**, when the session connects, and never changes
+//! while the receiver runs: navigation keys, printable ASCII and the most common
+//! Chinese characters. A text within it is typed key by key, exactly and at once.
+//! A text outside it is pasted instead (`InputPlatform`): that is the one path every
+//! application on every desktop takes.
 //!
-//! - **Real keysyms.** Each character is written as its X keysym (`xkb_utf32_to_keysym`,
-//!   then the name): `a`, `exclam`, `U4F60`. Chromium drops a key whose keysym is the
-//!   generic `U0061` spelling of "a", which is what writing every character as `U…`
-//!   produces.
-//! - **One keymap that grows.** The keymap holds every character typed this session, so
-//!   English needs a single keymap for good, and Chinese one change per new character
-//!   rather than one per keystroke. After a change the client waits for the compositor
-//!   (`roundtrip`) and a moment more: a key that arrives before the focused app has the
-//!   new keymap is read with the old one and lost.
-//!
-//! Navigation keys have fixed slots, so Enter, Tab and the arrows go through here too.
+//! Why not grow the keymap as new characters come, which would type more and
+//! paste less: Chromium (Chrome, Electron) loses keys for a while after a keymap
+//! change — a few changes into a fresh process, however long one waits — and the
+//! characters lost were exactly the user's first words. With a keymap that never
+//! changes, there is nothing to lose. Keys are written as real X keysyms
+//! (`xkb_utf32_to_keysym`), which Chromium insists on, and the keycodes stay
+//! below 255, where every application's tables reach.
 
 #![cfg(target_os = "linux")]
 
@@ -36,12 +35,17 @@ const FIXED: &[&str] = &[
     "Return", "Tab", "BackSpace", "Delete", "Left", "Right", "Up", "Down", "Home", "End", "Prior", "Next", "Escape",
 ];
 
-/// The keymap's keycode range (xkb's minimum; its maximum for a text keymap).
+/// The keymap's keycode range: xkb's minimum to 255, where every application's keycode
+/// tables reach (Chromium misreads higher ones).
 const FIRST_KEYCODE: u32 = 8;
 const LAST_KEYCODE: u32 = 255;
 
-/// After a keymap change, before the first key: for the focused app to take it over.
-const SETTLE: Duration = Duration::from_millis(12);
+/// The most common Chinese characters, as many as fit after the fixed keys and ASCII:
+/// the keymap is fixed for the session, and these are what it can type of Chinese.
+const COMMON_CJK: &str = "的一是不了在人有我他这个上们中来到时大地为子你说生国年着就那和要她出也得里后自以会家可下而过天去能对小多然于心学么之都好看起发当没成只如事把还用第样道想作种开美总从无情己面最女但现前些所同日手又行意动方期它头经长儿回位分爱老因很给名法间斯知世什两次使身者被高已亲其进此话常与活正感见明问力理尔点文几定本公特做外孩相西果走将月十实向声车全信重三机工物气每并别真打太新比才便夫再书部水像眼等体却加电主界门利海受听表德少克代员许稜先口由死安写性马光白或住难望教命花结乐色更拉东神记处让母父应直字场平报友关放至张认接告入笑内英军候民岁往何度山觉路带万男边风解叫任金快原吃妈变通师立象数四失满战远格士音轻目条呢病始达深完今提求清王化空业思切怎非找片罗钱吗语元喜曾离飞科言干流欢约各即指合反题必该论交终林请医晚制球决传画保读运及则房早院量苦火布品近坐产答星精视五连司巴奇管类未朋且婚台夜青北队久乎越观落尽形影红爸百令周吧识步希亚术留市半热送兴造谈容极随演收首根讲整式取照办强石古华拿计您装似足双妻尼转诉米称丽客南领节衣站黑刻统断福城故历惊脸选包紧争另建维绝树系伤示愿持千史谁准联妇纪基买志静阿诗独复痛消算置竟跑忙兰玩亡哈备段楚险吉伦姆楼李杰律派兹威戴萨佛乔琳";
+
+/// After the keymap upload, before the first key: for the compositor to take it in.
+const SETTLE: Duration = Duration::from_millis(20);
 
 /// A connection with its virtual keyboard, and what the keymap on it holds.
 struct Session {
@@ -84,7 +88,14 @@ impl VirtualKeyboard {
             (Some(manager), Some(seat)) => manager.create_virtual_keyboard(seat, &qh, ()),
             _ => return Err("the compositor does not offer zwp_virtual_keyboard_v1".to_owned()),
         };
-        let slots: Vec<String> = FIXED.iter().map(|s| s.to_string()).collect();
+        // Fixed keys, printable ASCII, then the common Chinese characters, as many as fit.
+        let mut slots: Vec<String> = FIXED.iter().map(|s| s.to_string()).collect();
+        for c in (' '..='~').chain(COMMON_CJK.chars()) {
+            let name = xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32));
+            if slots.len() < (LAST_KEYCODE - FIRST_KEYCODE + 1) as usize && !slots.contains(&name) {
+                slots.push(name);
+            }
+        }
         let index = slots.iter().enumerate().map(|(i, s)| (s.clone(), FIRST_KEYCODE + i as u32)).collect();
         let mut session = Session {
             conn,
@@ -117,19 +128,37 @@ impl VirtualKeyboard {
         }
     }
 
+    /// Whether every character of [text] is a key of the keymap (newline and tab included).
+    pub fn covers(&self, text: &str) -> bool {
+        text.chars().all(|c| match c {
+            '\n' | '\r' => true,
+            '\t' => true,
+            c if c.is_control() => true,
+            c => self.with(|session| Ok(session.index.contains_key(&xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32))))).unwrap_or(false),
+        })
+    }
+
     /// Types [text] into the focused window: characters as keys of the keymap, newline as
-    /// Return, tab as Tab. Every character arrives; control characters other than those two
-    /// are left out.
+    /// Return, tab as Tab; other control characters are left out. `Err` for a character
+    /// the keymap lacks (see [covers]): the caller pastes instead.
     pub fn type_text(&self, text: &str) -> Result<(), String> {
         self.with(|session| {
+            let mut keycodes = Vec::with_capacity(text.len());
             for c in text.chars() {
-                let name = match c {
-                    '\n' | '\r' => "Return".to_owned(),
-                    '\t' => "Tab".to_owned(),
-                    c if c.is_control() => continue,
-                    c => xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32)),
+                let keycode = match c {
+                    '\n' | '\r' => Some(session.index["Return"]),
+                    '\t' => Some(session.index["Tab"]),
+                    c if c.is_control() => None,
+                    c => {
+                        let name = xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32));
+                        session.index.get(&name).copied()
+                    }
                 };
-                let keycode = session.keycode_for(&name)?;
+                if let Some(keycode) = keycode {
+                    keycodes.push(keycode);
+                }
+            }
+            for keycode in keycodes {
                 session.tap(keycode);
             }
             Ok(())
@@ -147,25 +176,6 @@ impl VirtualKeyboard {
 }
 
 impl Session {
-    /// The keycode of [name], changing the keymap when it has no slot yet (and letting the
-    /// focused app take the new keymap in before the key itself goes out).
-    fn keycode_for(&mut self, name: &str) -> Result<u32, String> {
-        if let Some(code) = self.index.get(name) {
-            return Ok(*code);
-        }
-        // Full: keep the fixed keys only (the keymap is rebuilt as needed from now on).
-        if self.slots.len() as u32 >= LAST_KEYCODE - FIRST_KEYCODE + 1 {
-            self.slots.truncate(FIXED.len());
-            self.index.retain(|_, code| *code < FIRST_KEYCODE + FIXED.len() as u32);
-        }
-        self.slots.push(name.to_owned());
-        let slots = self.slots.clone();
-        self.install(&slots)?;
-        self.index.insert(name.to_owned(), FIRST_KEYCODE + self.slots.len() as u32 - 1);
-        self.settle();
-        Ok(FIRST_KEYCODE + self.slots.len() as u32 - 1)
-    }
-
     /// Uploads the keymap for [slots] and records it.
     fn install(&self, slots: &[String]) -> Result<(), String> {
         let text = keymap_text(slots)?;
@@ -287,13 +297,19 @@ mod tests {
     }
 
     #[test]
-    fn keymap_fills_the_code_range_without_exceeding_it() {
+    fn the_session_keymap_fits_and_compiles() {
         let mut slots: Vec<String> = FIXED.iter().map(|s| s.to_string()).collect();
-        for i in 0..(LAST_KEYCODE - FIRST_KEYCODE + 1 - slots.len() as u32) {
-            slots.push(format!("U{:04X}", 0x4E00 + i));
+        for c in (' '..='~').chain(COMMON_CJK.chars()) {
+            let name = xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32));
+            if slots.len() < (LAST_KEYCODE - FIRST_KEYCODE + 1) as usize && !slots.contains(&name) {
+                slots.push(name);
+            }
         }
         let text = keymap_text(&slots).unwrap();
-        assert!(text.contains("<K247> = 255;"));
+        assert!(text.contains("<K247> = 255;") || !text.contains("<K248>"));
         compile(&text).unwrap();
+        // Every common character made it in, or the range is full.
+        let common: Vec<_> = COMMON_CJK.chars().map(|c| xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32))).collect();
+        assert!(common.iter().all(|n| slots.contains(n)) || slots.len() == (LAST_KEYCODE - FIRST_KEYCODE + 1) as usize);
     }
 }

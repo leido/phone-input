@@ -17,15 +17,16 @@ desktop app**.
 
   | Session | Text is typed through | Characters |
   | --- | --- | --- |
-  | Wayland, wlroots compositor (Sway, Hyprland, niri, river, Wayfire, labwc) | the compositor's virtual-keyboard protocol: a keymap is made for the characters at hand | any |
+  | Wayland, wlroots compositor (Sway, Hyprland, niri, river, Wayfire, labwc) | the compositor's virtual-keyboard protocol with a fixed keymap (ASCII and the commonest Chinese characters), else pasted | ASCII and common Chinese typed; other text pasted |
   | Wayland, GNOME 46+ / KDE Plasma 6 / COSMIC | libei through the desktop portal (one "allow remote control" dialog, remembered) | the PC's keyboard layout — ASCII; other text (Chinese…) is pasted when you pause |
   | Wayland without either, X11 | nothing types as a keyboard | everything is pasted when you pause |
   | Windows, macOS | the platform's input API | any |
 
   The wlroots path is this client's own (`src/virtual_keyboard.rs`): real X keysyms
-  (Chromium drops the generic `U0061` spelling of "a") and one keymap per session
-  that grows as new characters are typed (a key sent before the app has a swapped
-  keymap is lost). GNOME/KDE's libei and the pointer fallback are `wdotool-core`.
+  (Chromium drops the generic `U0061` spelling of "a"), keycodes below 255, and a
+  keymap that is set once and never changes while the receiver runs — Chromium
+  loses keys for a while after any keymap change, however long one waits. Text the
+  keymap lacks is pasted, with the clipboard's previous content put back afterwards. GNOME/KDE's libei and the pointer fallback are `wdotool-core`.
   `phone-input-pc info` says which one a machine gets, `phone-input-pc type "text"`
   tries it, and `phone-input-pc type-pieces a b c` types each argument as the phone
   sends it — for seeing dropped keys. With *Type live* off in the phone's settings, the phone

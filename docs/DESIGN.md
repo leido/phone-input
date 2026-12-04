@@ -450,14 +450,14 @@ typed = next                                            // 输入框照常显示
 
 | 电脑的会话 | 电脑键入文字的方式 | 能打的字符 |
 |---|---|---|
-| Wayland，wlroots 系（Sway / Hyprland / niri / river / Wayfire / labwc） | 合成器的 `zwp_virtual_keyboard_v1`：按本次要打的字临时生成一张 keymap 上传，任何字符都有一个键 | 任意 |
+| Wayland，wlroots 系（Sway / Hyprland / niri / river / Wayfire / labwc） | 合成器的 `zwp_virtual_keyboard_v1`：启动时上传一张**固定不变**的 keymap（导航键 + 全部 ASCII + 139 个最常用汉字），键码 ≤ 255 | 这些字符逐键实时；其余（绝大多数中文）在停顿时粘贴一次 |
 | Wayland，GNOME 46+ / KDE Plasma 6 / COSMIC | 经 XDG 桌面门户的 libei（首次弹一次「允许远程控制」授权，之后记住） | 电脑键盘布局里的键（ASCII）；中文等打不出的字在你停顿时粘贴一次 |
 | Wayland 两者皆无、X11 | 不作为键盘键入 | 全部在停顿时粘贴一次 |
 | Windows / macOS | 系统输入 API 直接收字符 | 任意 |
 
-「停顿时粘贴一次」：电脑把连续到达的 `text` 攒 400 ms 再一次 Ctrl+V，期间若来了按键 / 鼠标事件则先粘贴再处理，保证顺序。鼠标和按键在 Linux 仍优先走 `/dev/uinput`（无需授权、延迟最低），没有权限时才落到同一套 Wayland 协议。实现：`pc-client/src/wayland.rs`（探测与选择）、`pc-client/src/virtual_keyboard.rs`（wlroots 的虚拟键盘，自己实现）。
+「停顿时粘贴一次」：电脑把连续到达的 `text` 攒 400 ms 再一次 Ctrl+V，期间若来了按键 / 鼠标事件则先粘贴再处理，保证顺序；粘贴前保存、800 ms 后恢复剪贴板原有内容（除非用户其间又复制了别的东西），手机打字不再冲掉电脑上复制的东西。鼠标和按键在 Linux 仍优先走 `/dev/uinput`（无需授权、延迟最低），没有权限时才落到同一套 Wayland 协议。实现：`pc-client/src/wayland.rs`（探测与选择）、`pc-client/src/virtual_keyboard.rs`（wlroots 的虚拟键盘，自己实现）。
 
-**wlroots 上为什么要自己实现虚拟键盘**（v0.3.1）：借用的 `wdotool` 引擎把每个字符都写成 `U0061` 这种泛 Unicode 键位名，Chromium 系应用（Chrome、Electron）只认 `a`/`exclam` 这类真正的 keysym，于是英文整段被丢；它还每次调用都换一张 keymap，换完的第一个键在应用拿到新 keymap 前就被读成旧键位——「第一个字被吞」。自己实现后：按 `xkb_utf32_to_keysym` 取真正的 keysym 名；keymap 随会话累积（英文一张到底，中文只在新字出现时换一次），换完 `roundtrip` + 12 ms 再发键；导航键（回车、Tab、方向、Home/End…）占固定槽位。
+**wlroots 上为什么要自己实现虚拟键盘，且 keymap 固定**（v0.3.1）：借用的 `wdotool` 引擎把每个字符都写成 `U0061` 这种泛 Unicode 键位名，Chromium 系应用（Chrome、Electron）只认 `a`/`exclam` 这类真正的 keysym，于是英文整段被丢。自己实现时先试过「keymap 随会话累积、遇到新字再换」，用 `wev` 直接看 Wayland 事件证实合成器把每个键都完整、有序地送到了客户端，但 **Chromium 在 keymap 变化之后会丢键，且与等待时长无关**（150 ms 照样丢，前几次变化尤甚），GTK/终端则完全正常。通用解法是分层：keymap 一次上传、整个会话不变（键码 ≤ 255，Chromium 对高键码也有问题），其覆盖的字符逐键实时打出；覆盖不到的文字走任何应用都接受的粘贴。keysym 按 `xkb_utf32_to_keysym` 取真名；导航键（回车、Tab、方向、Home/End…）占固定槽位。
 
 #### 7.6.1 手机输入框 = 电脑输入框的镜像
 
