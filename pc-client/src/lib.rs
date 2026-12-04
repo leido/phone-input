@@ -50,7 +50,7 @@ impl std::fmt::Display for TextInput {
         let text = match self {
             TextInput::PlatformApi => "the platform's keyboard API (any character)",
             #[cfg(target_os = "linux")]
-            TextInput::WaylandVirtualKeyboard => "Wayland virtual keyboard (ASCII and common Chinese typed; other text pasted)",
+            TextInput::WaylandVirtualKeyboard => "pasted (the virtual keyboard is tried only with PHONEINPUT_TYPE_KEYS=1)",
             #[cfg(target_os = "linux")]
             TextInput::WaylandLibei => "libei through the desktop portal (the PC's layout; other text is pasted)",
             TextInput::ClipboardOnly => "clipboard and paste only",
@@ -335,6 +335,8 @@ pub struct InputPlatform {
     pending_paste: Mutex<Option<PendingPaste>>,
     /// This platform as the node holds it, for the paste timer to find it (`Arc` isn't `&self`).
     me: OnceLock<std::sync::Weak<InputPlatform>>,
+    /// The run of pastes under way (see [PasteRun]).
+    paste_run: Mutex<PasteRun>,
 }
 
 /// How long after the first untypeable piece its paste happens, unless more input arrives
@@ -354,6 +356,7 @@ impl InputPlatform {
             node: OnceLock::new(),
             pending_paste: Mutex::new(None),
             me: OnceLock::new(),
+            paste_run: Mutex::new(PasteRun::default()),
         }
     }
 }
@@ -391,7 +394,15 @@ impl InputPlatform {
             // the platform's API). Otherwise by the clipboard, which is exact everywhere —
             // and, as the phone types along, pasted once per pause rather than once per piece.
             RemoteInput::Text { text } => {
-                let typed = self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text);
+                // Linux: pasted, like text the keyboard paths can't type. Keystroke injection
+                // through the compositor's virtual keyboard looked right in the protocol trace
+                // but Chromium-based apps lost characters of it, whatever the pacing, so it is
+                // not the default; `PHONEINPUT_TYPE_KEYS=1` tries it.
+                let typed = if cfg!(target_os = "linux") && !std::env::var_os("PHONEINPUT_TYPE_KEYS").is_some() {
+                    Ok(false)
+                } else {
+                    self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text)
+                };
                 // Never the text itself (protocol §11): how much, to see it arrive.
                 tracing::debug!("typing {} character(s)", text.chars().count());
                 match typed {
@@ -460,10 +471,18 @@ impl InputPlatform {
     }
 
     /// Text by way of the clipboard: the PC's own paste is exact for every character,
-    /// whatever the keyboard layout. What the clipboard held before is put back afterwards
-    /// ([CLIPBOARD_RESTORE_DELAY]), so copying on the PC survives the phone's typing.
+    /// whatever the keyboard layout. What the clipboard held before the phone started
+    /// pasting is put back [CLIPBOARD_RESTORE_DELAY] after the last paste of a run, so
+    /// copying on the PC survives the phone's typing.
     fn paste_text(&self, text: &str) -> Result<(), String> {
-        let saved = self.clipboard_text();
+        let (generation, saved) = {
+            let mut run = self.paste_run.lock().unwrap_or_else(|e| e.into_inner());
+            run.generation += 1;
+            if run.saved.is_none() {
+                run.saved = self.clipboard_text();
+            }
+            (run.generation, run.saved.clone())
+        };
         self.set_clipboard(text)?;
         let modifier = if cfg!(target_os = "macos") { Key::Super } else { Key::Ctrl };
         self.injector.lock().unwrap_or_else(|e| e.into_inner()).combo_for_paste(modifier)?;
@@ -473,7 +492,7 @@ impl InputPlatform {
                 runtime.spawn(async move {
                     tokio::time::sleep(CLIPBOARD_RESTORE_DELAY).await;
                     if let Some(me) = me.upgrade() {
-                        let _ = tokio::task::spawn_blocking(move || me.restore_clipboard(&saved, &pasted)).await;
+                        let _ = tokio::task::spawn_blocking(move || me.restore_clipboard(&saved, &pasted, generation)).await;
                     }
                 });
             }
@@ -490,8 +509,16 @@ impl InputPlatform {
         guard.as_mut()?.get_text().ok().filter(|t| !t.is_empty())
     }
 
-    /// Puts [saved] back, unless the clipboard has moved on since [pasted] went in.
-    fn restore_clipboard(&self, saved: &str, pasted: &str) -> Result<(), String> {
+    /// Puts [saved] back once the run of pastes that ended with [generation] is over, unless
+    /// the clipboard has moved on since (the user copied something, or a later paste came).
+    fn restore_clipboard(&self, saved: &str, pasted: &str, generation: u64) -> Result<(), String> {
+        {
+            let mut run = self.paste_run.lock().unwrap_or_else(|e| e.into_inner());
+            if run.generation != generation {
+                return Ok(());
+            }
+            run.saved = None;
+        }
         let mut guard = self.clipboard.lock().unwrap_or_else(|e| e.into_inner());
         let clipboard = guard.as_mut().ok_or("no clipboard")?;
         if clipboard.get_text().ok().as_deref() != Some(pasted) {
@@ -499,6 +526,13 @@ impl InputPlatform {
         }
         clipboard.set_text(saved.to_owned()).map_err(|e| e.to_string())
     }
+}
+
+/// A run of pastes: what the clipboard held before it, and which paste was last.
+#[derive(Default)]
+struct PasteRun {
+    generation: u64,
+    saved: Option<String>,
 }
 
 /// How long after a paste the clipboard gets its previous content back: the focused
