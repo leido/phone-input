@@ -337,8 +337,9 @@ pub struct InputPlatform {
     me: OnceLock<std::sync::Weak<InputPlatform>>,
 }
 
-/// How long after the first untypeable piece its paste happens, unless more input arrives first.
-const PASTE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+/// How long after the first untypeable piece its paste happens, unless more input arrives
+/// first: long enough for an IME's word to arrive whole, short enough to feel typed.
+const PASTE_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
 
 struct PendingPaste {
     text: String,
