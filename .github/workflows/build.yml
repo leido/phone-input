@@ -142,7 +142,9 @@ jobs:
 
       - name: Cross toolchain for Linux aarch64
         if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+        # gcc-aarch64-linux-gnu: the aarch64 target's linker. libwayland-dev and
+        # libxkbcommon-dev: what the Wayland input protocols link (wayland.rs).
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu libwayland-dev libxkbcommon-dev
 
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
@@ -225,7 +227,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libwayland-dev libxkbcommon-dev
 
       - uses: dtolnay/rust-toolchain@master
         with:

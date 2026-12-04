@@ -21,7 +21,9 @@ data class Settings(
     val haptics: Boolean = true,
     val keepAwake: Boolean = true,
     val edgeProtection: Boolean = false,
-    /** 发送 puts the text on the PC's clipboard and presses paste; keystrokes type it key by key. */
+    /** Text goes to the PC as it is typed (the PC types it or, where it can't, pastes each pause). */
+    val liveText: Boolean = true,
+    /** 整段发送 puts the text on the PC's clipboard and presses paste; keystrokes type it key by key. */
     val pasteText: Boolean = true,
     /** Two fingers scroll like a mouse wheel instead of like a screen. */
     val traditionalScroll: Boolean = false,
@@ -35,6 +37,7 @@ class Preferences(private val context: Context) {
         val haptics = booleanPreferencesKey("haptics")
         val keepAwake = booleanPreferencesKey("keep_awake")
         val edgeProtection = booleanPreferencesKey("edge_protection")
+        val liveText = booleanPreferencesKey("live_text")
         val pasteText = booleanPreferencesKey("paste_text")
         val traditionalScroll = booleanPreferencesKey("traditional_scroll")
     }
@@ -46,6 +49,7 @@ class Preferences(private val context: Context) {
             haptics = p[Keys.haptics] ?: true,
             keepAwake = p[Keys.keepAwake] ?: true,
             edgeProtection = p[Keys.edgeProtection] ?: false,
+            liveText = p[Keys.liveText] ?: true,
             pasteText = p[Keys.pasteText] ?: true,
             traditionalScroll = p[Keys.traditionalScroll] ?: false,
         )
@@ -56,6 +60,7 @@ class Preferences(private val context: Context) {
     suspend fun setHaptics(on: Boolean) = context.dataStore.edit { it[Keys.haptics] = on }
     suspend fun setKeepAwake(on: Boolean) = context.dataStore.edit { it[Keys.keepAwake] = on }
     suspend fun setEdgeProtection(on: Boolean) = context.dataStore.edit { it[Keys.edgeProtection] = on }
+    suspend fun setLiveText(on: Boolean) = context.dataStore.edit { it[Keys.liveText] = on }
     suspend fun setPasteText(on: Boolean) = context.dataStore.edit { it[Keys.pasteText] = on }
     suspend fun setTraditionalScroll(on: Boolean) = context.dataStore.edit { it[Keys.traditionalScroll] = on }
 

@@ -245,6 +245,37 @@ class InputControllerTest {
         assertTrue("nothing goes out per keystroke", sink.calls.isEmpty())
     }
 
+    @Test fun liveTypingSendsEachChangeAsItHappens() {
+        c.onTypingChange(TypingState.Empty, TypingState("hi"), live = true)
+        assertEquals(listOf("text:hi"), sink.calls)
+        // An autocorrect: "teh" before, "the" after — Backspaces for what went, then the word.
+        sink.calls.clear()
+        c.onTypingChange(TypingState("teh"), TypingState("the"), live = true)
+        assertEquals(listOf("key:backspace:", "key:backspace:", "text:he"), sink.calls)
+    }
+
+    @Test fun liveTypingLeavesComposingTextHere() {
+        c.onTypingChange(TypingState.Empty, TypingState("n", 0, 1), live = true)
+        c.onTypingChange(TypingState("n", 0, 1), TypingState("ni", 0, 2), live = true)
+        assertTrue("pinyin while composing goes nowhere", sink.calls.isEmpty())
+        sink.calls.clear()
+        c.onTypingChange(TypingState("ni", 0, 2), TypingState("你"), live = true)
+        assertEquals(listOf("text:你"), sink.calls)
+    }
+
+    @Test fun liveTypingStillTakesLatchedModifierAsShortcut() {
+        c.toggleMod("ctrl")
+        val r = c.onTypingChange(TypingState.Empty, TypingState("c"), live = true)
+        assertTrue(r.asShortcut)
+        assertEquals(listOf("key:c:ctrl"), sink.calls)
+    }
+
+    @Test fun liveTypingSplitsLongTextIntoPiecesOfAtMost256Bytes() {
+        val text = "a".repeat(300)
+        c.onTypingChange(TypingState.Empty, TypingState(text), live = true)
+        assertEquals(listOf("text:" + "a".repeat(256), "text:" + "a".repeat(44)), sink.calls)
+    }
+
     @Test fun sendTypedSendsAsciiAsOnePieceAndClearsModifiers() {
         c.toggleMod("ctrl")
         c.onTypingChange(TypingState.Empty, TypingState("hello"))

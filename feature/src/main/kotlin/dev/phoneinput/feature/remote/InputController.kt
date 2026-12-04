@@ -104,13 +104,18 @@ class InputController(private val sink: RemoteSink) {
     // ---- Keyboard ----
 
     /**
-     * A change of the typing field. The field is a buffer: nothing goes to
-     * the PC until [sendTyped] (design §7.5, buffered typing). The one
-     * exception is a latched modifier plus a single letter or digit, which is
-     * a shortcut (`Ctrl+C`): it is sent as a key at once and the field keeps
-     * its old text ([TypingResult.asShortcut]).
+     * A change of the typing field. Buffered typing (design §7.5): nothing
+     * goes to the PC until [sendTyped]. The one exception is a latched
+     * modifier plus a single letter or digit, which is a shortcut (`Ctrl+C`):
+     * it is sent as a key at once and the field keeps its old text
+     * ([TypingResult.asShortcut]).
+     *
+     * Live typing ([live], the default): the change itself goes to the PC at
+     * once, as the keys that make it — Backspaces for what was deleted, then
+     * the text added (committed text only: the pinyin an IME is still
+     * composing stays here) — and the field is an echo of what was sent.
      */
-    fun onTypingChange(before: TypingState, after: TypingState): TypingResult {
+    fun onTypingChange(before: TypingState, after: TypingState, live: Boolean = false): TypingResult {
         // Judged on the raw text, composing or not: with a Chinese IME, "t" after
         // a latched Ctrl arrives as composing pinyin, and the shortcut must still go out.
         val raw = typingDiff(before.text, after.text)
@@ -120,7 +125,15 @@ class InputController(private val sink: RemoteSink) {
             latched.clear()
             return TypingResult(edit, asShortcut = true)
         }
+        if (live) sendEdit(typingEdit(before, after))
         return TypingResult(edit, asShortcut = false)
+    }
+
+    /** Sends an edit as the keys that make it: Backspaces, then the text in pieces of at most 256 bytes. */
+    fun sendEdit(edit: TypingEdit) {
+        repeat(edit.backspaces) { sink.key("backspace", emptyList()) }
+        for (piece in TextChunker.chunk(edit.added)) sink.text(piece)
+        latched.clear()
     }
 
     /** The buffered text as the pieces to send (see [TextChunker.typedPieces]); the caller paces them. */

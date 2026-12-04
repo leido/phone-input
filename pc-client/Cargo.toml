@@ -35,6 +35,13 @@ arboard = { version = "3", features = ["wayland-data-control"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # /dev/uinput: works on every compositor (X11, Wayland) without a portal prompt.
 evdev = "0.13"
+# Wayland's own input paths, for what uinput can't do: text with characters outside the
+# keyboard layout, typed as a keyboard (the compositor's virtual-keyboard protocol on
+# wlroots compositors; libei through the desktop portal on GNOME and KDE). The library
+# is the engine behind wdotool.
+wdotool-core = { version = "0.5", default-features = false, features = ["wlroots", "libei"] }
+# To ask the desktop portal whether it speaks libei before any text is typed.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 # Windows and macOS: the platform's own input APIs.

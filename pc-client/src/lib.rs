@@ -18,10 +18,65 @@ use nectarlink_protocol::DeviceId;
 use nectarlink_protocol::messages::{DeviceInfo, DeviceKind};
 
 pub mod inject;
+#[cfg(target_os = "linux")]
+pub mod wayland;
 use inject::{Injector, Key};
 
 /// What this PC offers the phone (nectarlink-core capability ids).
 const CAPABILITIES: &[&str] = &["input.inject", "input.gestures", "clip.write"];
+
+/// The phone's own capability id, this project's addition: this PC types text as a
+/// keyboard, character by character as the phone sends it, so the phone needn't
+/// buffer a text and paste it (see `wayland.rs` for where Linux gets it from).
+const TEXT_LIVE: &str = "input.text_live";
+
+/// How this PC types text, for the log and the UIs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextInput {
+    /// Windows, macOS: the platform's API takes the characters themselves.
+    PlatformApi,
+    #[cfg(target_os = "linux")]
+    WaylandVirtualKeyboard,
+    #[cfg(target_os = "linux")]
+    WaylandLibei,
+    /// Only the keys of the PC's layout: text goes by the clipboard and is pasted.
+    ClipboardOnly,
+}
+
+impl std::fmt::Display for TextInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            TextInput::PlatformApi => "the platform's keyboard API (any character)",
+            #[cfg(target_os = "linux")]
+            TextInput::WaylandVirtualKeyboard => "Wayland virtual keyboard (any character)",
+            #[cfg(target_os = "linux")]
+            TextInput::WaylandLibei => "libei through the desktop portal (the PC's layout; other text is pasted)",
+            TextInput::ClipboardOnly => "clipboard and paste only",
+        };
+        f.write_str(text)
+    }
+}
+
+/// What this PC can use to type text, found before the node starts.
+pub async fn text_input() -> TextInput {
+    if !cfg!(target_os = "linux") {
+        return TextInput::PlatformApi;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use wayland::{TextEngine, Wayland};
+        match Wayland::typing_possible().await {
+            Some(TextEngine::VirtualKeyboard) => TextInput::WaylandVirtualKeyboard,
+            Some(TextEngine::Libei) => TextInput::WaylandLibei,
+            None => TextInput::ClipboardOnly,
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        TextInput::ClipboardOnly
+    }
+}
 
 /// The core's per-device switch for remote input (`nectarlink-core/src/remote.rs`).
 const REMOTE_INPUT_TOGGLE: &str = "remote_input";
@@ -52,6 +107,7 @@ pub struct Receiver {
     pairing: Mutex<Option<String>>,
     devices: Mutex<Vec<Phone>>,
     notices: Mutex<Vec<Notice>>,
+    text_input: TextInput,
 }
 
 const NOTICES_KEPT: usize = 50;
@@ -61,8 +117,14 @@ impl Receiver {
     pub async fn start(data_dir: std::path::PathBuf) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&data_dir)?;
         let mut config = NodeConfig::new(data_dir, own_device_info(), env!("CARGO_PKG_VERSION").to_owned());
+        let text = text_input().await;
+        tracing::info!("text input: {text}");
         config.capabilities = CAPABILITIES.iter().map(|s| s.to_string()).collect();
+        if text != TextInput::ClipboardOnly {
+            config.capabilities.push(TEXT_LIVE.to_owned());
+        }
         let platform: Arc<InputPlatform> = Arc::new(InputPlatform::new());
+        platform.me.set(Arc::downgrade(&platform)).ok();
         let node = Node::start(config, platform.clone()).await?;
         platform.node.set(node.clone()).ok();
         let pairing = node.pairing_start_qr().await?.to_uri();
@@ -83,7 +145,13 @@ impl Receiver {
             pairing: Mutex::new(Some(pairing)),
             devices: Mutex::new(devices),
             notices: Mutex::new(Vec::new()),
+            text_input: text,
         }))
+    }
+
+    /// How this PC types text (see [TextInput]).
+    pub fn text_input(&self) -> TextInput {
+        self.text_input
     }
 
     /// Starts with the identity under the platform's local-data directory.
@@ -261,11 +329,30 @@ pub struct InputPlatform {
     injector: Mutex<Injector>,
     clipboard: Mutex<Option<arboard::Clipboard>>,
     node: OnceLock<Node>,
+    /// Text this PC can't type as a keyboard, waiting to be pasted together with what
+    /// follows while the phone keeps typing (see [InputPlatform::paste_later]).
+    pending_paste: Mutex<Option<PendingPaste>>,
+    /// This platform as the node holds it, for the paste timer to find it (`Arc` isn't `&self`).
+    me: OnceLock<std::sync::Weak<InputPlatform>>,
+}
+
+/// How long after the first untypeable piece its paste happens, unless more input arrives first.
+const PASTE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+
+struct PendingPaste {
+    text: String,
+    flush: tokio::task::JoinHandle<()>,
 }
 
 impl InputPlatform {
     fn new() -> Self {
-        Self { injector: Mutex::new(Injector::new()), clipboard: Mutex::new(arboard::Clipboard::new().ok()), node: OnceLock::new() }
+        Self {
+            injector: Mutex::new(Injector::new()),
+            clipboard: Mutex::new(arboard::Clipboard::new().ok()),
+            node: OnceLock::new(),
+            pending_paste: Mutex::new(None),
+            me: OnceLock::new(),
+        }
     }
 }
 
@@ -298,12 +385,71 @@ impl Platform for InputPlatform {
 impl InputPlatform {
     fn dispatch(&self, input: RemoteInput) -> Result<(), String> {
         match input {
-            // Outside its keyboard layout a PC types Unicode one key at a time, unreliably
-            // (Linux) or not at all; the clipboard is exact everywhere.
-            RemoteInput::Text { text } => self.paste_text(&text),
-            RemoteInput::Gesture { gesture } => self.injector.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture),
-            other => self.injector.lock().unwrap_or_else(|e| e.into_inner()).apply(other),
+            // Typed where a path reaches every character (Linux: `wayland.rs`; elsewhere:
+            // the platform's API). Otherwise by the clipboard, which is exact everywhere —
+            // and, as the phone types along, pasted once per pause rather than once per piece.
+            RemoteInput::Text { text } => match self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text) {
+                Ok(true) => {
+                    self.flush_paste()?;
+                    Ok(())
+                }
+                Ok(false) => self.paste_later(&text),
+                Err(e) if cfg!(target_os = "linux") => {
+                    tracing::warn!("typing as a keyboard failed ({e}); pasting instead");
+                    self.paste_later(&text)
+                }
+                Err(e) => Err(e),
+            },
+            // Anything else comes after the text before it.
+            RemoteInput::Gesture { gesture } => {
+                self.flush_paste()?;
+                self.injector.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture)
+            }
+            other => {
+                self.flush_paste()?;
+                self.injector.lock().unwrap_or_else(|e| e.into_inner()).apply(other)
+            }
         }
+    }
+
+    /// Text for the clipboard, pasted in [PASTE_DELAY] unless more text follows, which
+    /// joins it; the next key, button or pointer input pastes it first.
+    fn paste_later(&self, text: &str) -> Result<(), String> {
+        let mut pending = self.pending_paste.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(waiting) = &mut *pending {
+            waiting.text.push_str(text);
+            return Ok(());
+        }
+        let spawn = tokio::runtime::Handle::try_current();
+        let Err(_) = spawn else {
+            // Not on the node's runtime (a test): nothing to wait for.
+            return self.paste_text(text);
+        };
+        let Some(me) = self.me.get().cloned() else {
+            return self.paste_text(text);
+        };
+        let flush = spawn.unwrap().spawn(async move {
+            tokio::time::sleep(PASTE_DELAY).await;
+            if let Some(me) = me.upgrade() {
+                if let Err(e) = me.flush_paste() {
+                    tracing::warn!("pasting text failed: {e}");
+                }
+            }
+        });
+        *pending = Some(PendingPaste { text: text.to_owned(), flush });
+        Ok(())
+    }
+
+    /// Pastes the text waiting, if any.
+    pub fn flush_paste(&self) -> Result<(), String> {
+        let Some(waiting) = self.pending_paste.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return Ok(());
+        };
+        waiting.flush.abort();
+        if waiting.text.is_empty() {
+            return Ok(());
+        }
+        self.paste_text(&waiting.text)
     }
 
     /// Text by way of the clipboard: the PC's own paste is exact for every character,

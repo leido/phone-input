@@ -104,6 +104,7 @@ fun ControlScreen(
     val access by vm.access.collectAsStateWithLifecycle()
     val keyboardOpen by vm.keyboardOpen.collectAsStateWithLifecycle()
     val mods by vm.mods.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
 
     val touched = rememberTouchedRecently()
@@ -112,6 +113,10 @@ fun ControlScreen(
 
     DisposableEffect(Unit) {
         onDispose { vm.input.releaseAll() }
+    }
+    // Live typing: the field is only an echo of what already went to the PC; closing the keyboard clears it.
+    LaunchedEffect(live, keyboardOpen) {
+        if (live && !keyboardOpen) typed = TextFieldValue("")
     }
     // While the pad is alone, the navigation bar is hidden stickily: Android lifts its 200 dp limit
     // on system-gesture exclusion only then, so the whole pad keeps its edges. The keyboard gets
@@ -236,14 +241,16 @@ fun ControlScreen(
                         accept
                     },
                     onSend = {
-                        if (typed.text.isNotEmpty()) {
+                        if (vm.live.value || typed.text.isEmpty()) {
+                            // Live: the text is already on the PC; this is Enter.
+                            vm.sendEnter()
+                        } else {
                             vm.sendTyped(typed.text)
                             typed = TextFieldValue("")
-                        } else {
-                            vm.sendEnter()
                         }
                     },
                     onBackspaceOnEmpty = vm::backspaceOnEmptyField,
+                    live = live,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {

@@ -18,16 +18,17 @@ Design: [`docs/DESIGN.md`](docs/DESIGN.md) · Visual mock-ups:
 | | How |
 |---|---|
 | **Touchpad** (the whole screen) | 1-finger drag moves · tap = left click · tap, then touch again and rest briefly = drag · 2 fingers: scroll, tap = right click, pinch = zoom* · 3 fingers up/down = Task view / desktop, left/right = app switcher*, tap = Search* · 4 fingers left/right = virtual desktops*, tap = notifications* |
-| **Keyboard** | The keyboard button at the pad's corner opens the typing field, two rows of keys (`Esc Tab ← ↑ ↓ → ⋯` and `Ctrl Alt Shift Win ↵`) and the phone's own IME; the pad keeps the space between them. **发送** sends the buffer; the IME's own hide button (or the back arrow) closes everything. |
+| **Keyboard** | The keyboard button at the pad's corner opens the typing field, two rows of keys (`Esc Tab ← ↑ ↓ → ⋯` and `Ctrl Alt Shift Win ↵`) and the phone's own IME; the pad keeps the space between them. text goes to the PC as you type (or, with *Type live* off, **发送** sends the buffer); the IME's own hide button (or the back arrow) closes everything. |
 | **Back arrow** (top-left) | Returns to the computer list. The system back gesture does the same; a back right after the system stole a pad gesture is swallowed. |
 
 \* needs the PC to offer `input.gestures` (Phone Input for PC, NectarLink on Windows/Linux).
 
 Settings: touchpad speed, handedness (mirrors the button and the key rows),
 haptics, keep-awake, **scroll direction** (content follows the fingers, or a
-mouse wheel's way), edge protection, **send by paste** (on: 发送 puts the text
-on the PC's clipboard and presses paste, so every character arrives; off:
-typed key by key, for apps that refuse paste), and Help.
+mouse wheel's way), edge protection, **type live** (on: the PC types the text as it
+arrives — on Linux through the compositor's own input protocols, see
+[pc-client/README.md](pc-client/README.md); off: 发送 sends the buffer, by paste
+or typed key by key), and Help.
 
 Edge swipes that start on the pad never trigger the system back gesture: the
 navigation bar is hidden while the pad is alone (Android lifts its 200 dp limit

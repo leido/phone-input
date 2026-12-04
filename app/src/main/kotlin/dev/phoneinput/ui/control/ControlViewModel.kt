@@ -17,6 +17,7 @@ import dev.phoneinput.feature.remote.RemoteAccess
 import dev.phoneinput.feature.remote.TypingState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,10 @@ class ControlViewModel(
     val mods: StateFlow<List<String>> = _mods.asStateFlow()
 
     val input = InputController(repo.sinkFor(pcId) { access.value = it })
+
+    /** Text goes to the PC as it is typed ([Settings.liveText]). */
+    val live: StateFlow<Boolean> = combine(settings, device) { s, d -> s.liveText && d?.online == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     init {
         viewModelScope.launch {
@@ -88,7 +93,7 @@ class ControlViewModel(
     }
 
     /**
-     * "发送": the whole buffer goes to the PC (design §7.5, buffered typing).
+     * "发送" with live typing off: the whole buffer goes to the PC (design §7.5, buffered typing).
      * Characters the PC must type one key at a time (see [InputController.typedPieces])
      * are paced, as a PC types them no faster than a person would.
      */
@@ -115,7 +120,7 @@ class ControlViewModel(
 
     /** A change of the typing field. Returns whether the field should take the new value. */
     fun onTypingChange(before: TextFieldValue, after: TextFieldValue): Boolean {
-        val result = input.onTypingChange(before.toTypingState(), after.toTypingState())
+        val result = input.onTypingChange(before.toTypingState(), after.toTypingState(), live = live.value)
         _mods.value = input.mods
         return !result.asShortcut
     }
