@@ -2,10 +2,8 @@
 //! Puts the phone's input on this PC's keyboard and mouse.
 //!
 //! Linux: a virtual `/dev/uinput` device, which every compositor (X11 and
-//! Wayland alike) reads like a real keyboard and mouse — and on Wayland, the
-//! compositor's own protocols for what a device with the PC's keyboard layout
-//! can't do (`wayland.rs`). Elsewhere: the platform's own input API through
-//! `enigo`.
+//! Wayland alike) reads like a real keyboard and mouse. Elsewhere: the
+//! platform's own input API through `enigo`.
 
 use std::sync::Mutex;
 
@@ -13,28 +11,6 @@ use nectarlink_core::{RemoteInput, TouchGesture};
 
 use platform::Backend;
 use nectarlink_protocol::messages::{ButtonAction, KeyMod, MouseButton};
-
-/// The X keysym name of a protocol key that the Wayland virtual keyboard has a slot for.
-#[cfg(target_os = "linux")]
-fn virtual_keyboard_keysym(name: &str) -> Option<&'static str> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "enter" | "return" => "Return",
-        "backspace" => "BackSpace",
-        "tab" => "Tab",
-        "escape" | "esc" => "Escape",
-        "delete" | "del" => "Delete",
-        "left" => "Left",
-        "right" => "Right",
-        "up" => "Up",
-        "down" => "Down",
-        "home" => "Home",
-        "end" => "End",
-        "page_up" | "pageup" | "pgup" => "Prior",
-        "page_down" | "pagedown" | "pgdn" => "Next",
-        "space" => "space",
-        _ => return None,
-    })
-}
 
 /// A key as the protocol names it, resolved for this platform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,27 +116,6 @@ impl Injector {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture)
     }
 
-    /// The session's Wayland input path, on Linux.
-    #[cfg(target_os = "linux")]
-    pub fn wayland(&self) -> Option<std::sync::Arc<crate::wayland::Wayland>> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).wayland_cloned()
-    }
-
-    /// Whether mouse and key input have a device to go through.
-    pub fn probe(&self) -> Result<(), String> {
-        let mut s = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        s.release_all();
-        s.backend().map(|_| ()).map_err(|e| e.to_owned())
-    }
-
-    /// Types [text] as a keyboard would, through a path that reaches any character.
-    /// `Ok(false)`: there is no such path here, and the text should go by the clipboard.
-    pub fn type_text(&self, text: &str) -> Result<bool, String> {
-        let mut s = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        s.release_all();
-        s.type_text(text)
-    }
-
     /// Presses paste (Ctrl+V, ⌘V on macOS) once the text is on the clipboard: every character
     /// arrives, whatever the keyboard layout.
     pub fn combo_for_paste(&self, modifier: Key) -> Result<(), String> {
@@ -171,10 +126,6 @@ impl Injector {
 }
 
 impl State {
-    fn type_text(&mut self, text: &str) -> Result<bool, String> {
-        self.backend()?.type_text(text)
-    }
-
     fn gesture(&mut self, gesture: TouchGesture) -> Result<(), String> {
         use TouchGesture::*;
         match gesture {
@@ -232,13 +183,8 @@ impl State {
         }
     }
 
-    #[cfg(target_os = "linux")]
-    fn wayland_cloned(&self) -> Option<std::sync::Arc<crate::wayland::Wayland>> {
-        self.backend.as_ref().and_then(|b| b.wayland_arc())
-    }
-
     fn backend(&mut self) -> Result<&mut Backend, String> {
-        self.backend.as_mut().ok_or_else(|| "no input device (on Linux: /dev/uinput is not writable, and the session has no Wayland input path)".to_owned())
+        self.backend.as_mut().ok_or_else(|| "no input device (on Linux: is /dev/uinput writable?)".to_owned())
     }
 
     fn move_by(&mut self, dx: f32, dy: f32) -> Result<(), String> {
@@ -278,16 +224,6 @@ impl State {
 
     fn key(&mut self, name: &str, mods: &[KeyMod]) -> Result<(), String> {
         let modifiers: Vec<Key> = mods.iter().map(|m| Key::from(*m)).collect();
-        // An unmodified navigation key goes by the same keyboard as typed text where there is
-        // one (`wayland.rs`): text and the Backspaces and arrows around it then keep their
-        // order, which a second device (uinput) doesn't guarantee.
-        if modifiers.is_empty() {
-            if let Some(keysym) = virtual_keyboard_keysym(name) {
-                if self.backend()?.key_by_virtual_keyboard(keysym) {
-                    return Ok(());
-                }
-            }
-        }
         let key = match Key::resolve(name) {
             Some(k) => k,
             None => return match name {
@@ -400,21 +336,13 @@ impl From<KeyMod> for Key {
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use std::sync::Arc;
-
     use super::Key;
-    use crate::wayland::Wayland;
     use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
     use evdev::uinput::VirtualDevice;
     use nectarlink_protocol::messages::MouseButton;
-    use wdotool_core::KeyDirection;
 
-    /// `/dev/uinput` when this user can open it; otherwise the compositor's Wayland
-    /// protocols (see `wayland.rs`). On a Wayland session the latter is kept alongside
-    /// uinput in any case, for text uinput can't type.
     pub struct Backend {
-        device: Result<VirtualDevice, String>,
-        wayland: Option<Arc<Wayland>>,
+        device: VirtualDevice,
     }
 
     const KEYS: &[KeyCode] = &[
@@ -471,70 +399,8 @@ mod platform {
         }
     }
 
-    /// The same key for the Wayland protocols, as an X keysym name.
-    fn keysym(key: Key) -> &'static str {
-        match key {
-            Key::Enter => "Return",
-            Key::Backspace => "BackSpace",
-            Key::Tab => "Tab",
-            Key::Escape => "Escape",
-            Key::Space => "space",
-            Key::Left => "Left",
-            Key::Up => "Up",
-            Key::Down => "Down",
-            Key::Right => "Right",
-            Key::Home => "Home",
-            Key::End => "End",
-            Key::PageUp => "Prior",
-            Key::PageDown => "Next",
-            Key::Delete => "Delete",
-            Key::F(1) => "F1", Key::F(2) => "F2", Key::F(3) => "F3", Key::F(4) => "F4", Key::F(5) => "F5", Key::F(6) => "F6",
-            Key::F(7) => "F7", Key::F(8) => "F8", Key::F(9) => "F9", Key::F(10) => "F10", Key::F(11) => "F11",
-            Key::F(_) => "F12",
-            Key::Super => "Super_L",
-            Key::Ctrl => "Control_L",
-            Key::Alt => "Alt_L",
-            Key::Shift => "Shift_L",
-            Key::Char(c) => match c.to_ascii_lowercase() {
-                '1' => "1", '2' => "2", '3' => "3", '4' => "4", '5' => "5", '6' => "6", '7' => "7", '8' => "8", '9' => "9",
-                'a' => "a", 'b' => "b", 'c' => "c", 'd' => "d", 'e' => "e", 'f' => "f", 'g' => "g", 'h' => "h", 'i' => "i",
-                'j' => "j", 'k' => "k", 'l' => "l", 'm' => "m", 'n' => "n", 'o' => "o", 'p' => "p", 'q' => "q", 'r' => "r",
-                's' => "s", 't' => "t", 'u' => "u", 'v' => "v", 'w' => "w", 'x' => "x", 'y' => "y",
-                _ => "z",
-            },
-        }
-    }
-
-    fn button_code(button: MouseButton) -> KeyCode {
-        match button {
-            MouseButton::Left => KeyCode::BTN_LEFT,
-            MouseButton::Right => KeyCode::BTN_RIGHT,
-            MouseButton::Middle => KeyCode::BTN_MIDDLE,
-        }
-    }
-
-    fn wdo_button(button: MouseButton) -> wdotool_core::MouseButton {
-        match button {
-            MouseButton::Left => wdotool_core::MouseButton::Left,
-            MouseButton::Right => wdotool_core::MouseButton::Right,
-            MouseButton::Middle => wdotool_core::MouseButton::Middle,
-        }
-    }
-
     impl Backend {
         pub fn new() -> Result<Self, String> {
-            let device = Self::uinput().map_err(|e| {
-                tracing::warn!("no /dev/uinput device ({e}); on a Wayland session the compositor's own protocols are used instead");
-                e
-            });
-            let wayland = if Wayland::session_is_wayland() { Some(Arc::new(Wayland::new())) } else { None };
-            if device.is_err() && wayland.is_none() {
-                return Err(format!("{} (and not a Wayland session)", device.as_ref().unwrap_err()));
-            }
-            Ok(Self { device, wayland })
-        }
-
-        fn uinput() -> Result<VirtualDevice, String> {
             let keys: AttributeSet<KeyCode> = KEYS.iter().copied().collect();
             let axes: AttributeSet<RelativeAxisCode> =
                 [RelativeAxisCode::REL_X, RelativeAxisCode::REL_Y, RelativeAxisCode::REL_WHEEL, RelativeAxisCode::REL_HWHEEL].into_iter().collect();
@@ -547,94 +413,70 @@ mod platform {
                 .map_err(|e| e.to_string())?
                 .build()
                 .map_err(|e| format!("{e} (on Linux the user must be able to write /dev/uinput: an udev rule or the input group)"))?;
-            Ok(device)
+            Ok(Self { device })
         }
 
-        /// The session's Wayland input path, shared.
-        pub fn wayland_arc(&self) -> Option<std::sync::Arc<Wayland>> {
-            self.wayland.as_ref().map(Arc::clone)
-        }
-
-        /// Presses a key by keysym name through the Wayland keyboard; `false` where there is none.
-        pub fn key_by_virtual_keyboard(&self, keysym: &str) -> bool {
-            self.wayland.as_ref().is_some_and(|w| w.key(keysym, KeyDirection::PressRelease).is_ok())
-        }
-
-        /// Types through that path (uinput only has the PC's layout); `Ok(false)` without it.
-        pub fn type_text(&self, text: &str) -> Result<bool, String> {
-            self.wayland.as_ref().map_or(Ok(false), |w| w.type_text(text))
-        }
-
-        /// Runs on uinput, or on the Wayland protocols when uinput is not this user's.
-        fn either<T>(
-            &mut self,
-            uinput: impl FnOnce(&mut VirtualDevice) -> Result<T, String>,
-            wayland: impl FnOnce(&Wayland) -> Result<T, String>,
-        ) -> Result<T, String> {
-            match &mut self.device {
-                Ok(device) => uinput(device),
-                Err(e) => match &self.wayland {
-                    Some(w) => wayland(w).map_err(|w_err| format!("{w_err} (no /dev/uinput either: {e})")),
-                    None => Err(format!("no input device: /dev/uinput: {e}")),
-                },
-            }
+        fn key_event(&mut self, code: KeyCode, down: bool) -> Result<(), String> {
+            let value = if down { 1 } else { 0 };
+            self.device.emit(&[InputEvent::new(EventType::KEY.0, code.0, value)]).map_err(|e| e.to_string())
         }
 
         pub fn move_mouse(&mut self, dx: i32, dy: i32) -> Result<(), String> {
-            self.either(
-                |device| {
-                    let mut events = Vec::new();
-                    if dx != 0 {
-                        events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx));
-                    }
-                    if dy != 0 {
-                        events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy));
-                    }
-                    device.emit(&events).map_err(|e| e.to_string())
-                },
-                |w| w.move_mouse(dx, dy),
-            )
+            let mut events = Vec::new();
+            if dx != 0 {
+                events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx));
+            }
+            if dy != 0 {
+                events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy));
+            }
+            self.device.emit(&events).map_err(|e| e.to_string())
         }
 
         pub fn scroll(&mut self, dx: i32, dy: i32) -> Result<(), String> {
-            self.either(
-                |device| {
-                    let mut events = Vec::new();
-                    if dy != 0 {
-                        events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_WHEEL.0, dy));
-                    }
-                    if dx != 0 {
-                        events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_HWHEEL.0, dx));
-                    }
-                    device.emit(&events).map_err(|e| e.to_string())
-                },
-                |w| w.scroll(dx, dy),
-            )
+            let mut events = Vec::new();
+            if dy != 0 {
+                events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_WHEEL.0, dy));
+            }
+            if dx != 0 {
+                events.push(InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_HWHEEL.0, dx));
+            }
+            self.device.emit(&events).map_err(|e| e.to_string())
         }
 
         pub fn button_click(&mut self, button: MouseButton) -> Result<(), String> {
-            self.button_press(button)?;
-            self.button_release(button)
+            let code = match button {
+                MouseButton::Left => KeyCode::BTN_LEFT,
+                MouseButton::Right => KeyCode::BTN_RIGHT,
+                MouseButton::Middle => KeyCode::BTN_MIDDLE,
+            };
+            self.key_event(code, true)?;
+            self.key_event(code, false)
         }
 
         pub fn button_press(&mut self, button: MouseButton) -> Result<(), String> {
-            self.either(|device| device.emit(&[InputEvent::new(EventType::KEY.0, button_code(button).0, 1)]).map_err(|e| e.to_string()), |w| {
-                w.button(wdo_button(button), KeyDirection::Press)
-            })
+            let code = match button {
+                MouseButton::Left => KeyCode::BTN_LEFT,
+                MouseButton::Right => KeyCode::BTN_RIGHT,
+                MouseButton::Middle => KeyCode::BTN_MIDDLE,
+            };
+            self.key_event(code, true)
         }
 
         pub fn button_release(&mut self, button: MouseButton) -> Result<(), String> {
-            self.either(|device| device.emit(&[InputEvent::new(EventType::KEY.0, button_code(button).0, 0)]).map_err(|e| e.to_string()), |w| {
-                w.button(wdo_button(button), KeyDirection::Release)
-            })
+            let code = match button {
+                MouseButton::Left => KeyCode::BTN_LEFT,
+                MouseButton::Right => KeyCode::BTN_RIGHT,
+                MouseButton::Middle => KeyCode::BTN_MIDDLE,
+            };
+            self.key_event(code, false)
         }
 
         pub fn key_press(&mut self, key: Key) -> Result<(), String> {
-            self.key_event_named(key, true)
+            self.key_event(keycode(key), true)
         }
 
         pub fn key_release(&mut self, key: Key) -> Result<(), String> {
-            self.key_event_named(key, false)
+            self.key_event(keycode(key), false)
         }
 
         pub fn key_click(&mut self, key: Key) -> Result<(), String> {
@@ -642,21 +484,10 @@ mod platform {
             self.key_release(key)
         }
 
-        fn key_event_named(&mut self, key: Key, down: bool) -> Result<(), String> {
-            self.either(
-                |device| {
-                    let value = if down { 1 } else { 0 };
-                    device.emit(&[InputEvent::new(EventType::KEY.0, keycode(key).0, value)]).map_err(|e| e.to_string())
-                },
-                |w| w.key(keysym(key), if down { KeyDirection::Press } else { KeyDirection::Release }),
-            )
-        }
-
         pub fn release_all(&mut self) {
-            for key in [Key::Ctrl, Key::Alt, Key::Shift, Key::Super] {
-                let _ = self.key_event_named(key, false);
+            for code in [KeyCode::KEY_LEFTCTRL, KeyCode::KEY_LEFTALT, KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_LEFTMETA, KeyCode::BTN_LEFT] {
+                let _ = self.key_event(code, false);
             }
-            let _ = self.button_release(MouseButton::Left);
         }
     }
 }
@@ -753,12 +584,6 @@ mod platform {
 
         pub fn key_release(&mut self, key: Key) -> Result<(), String> {
             self.enigo()?.key(ekey(key), Direction::Release).map_err(|e| e.to_string())
-        }
-
-        pub fn type_text(&self, text: &str) -> Result<bool, String> {
-            // Windows and macOS take the characters themselves, layout or no layout.
-            self.enigo()?.text(text).map_err(|e| e.to_string())?;
-            Ok(true)
         }
 
         pub fn key_click(&mut self, key: Key) -> Result<(), String> {

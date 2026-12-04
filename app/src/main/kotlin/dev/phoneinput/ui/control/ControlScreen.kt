@@ -104,10 +104,7 @@ fun ControlScreen(
     val access by vm.access.collectAsStateWithLifecycle()
     val keyboardOpen by vm.keyboardOpen.collectAsStateWithLifecycle()
     val mods by vm.mods.collectAsStateWithLifecycle()
-    val live by vm.live.collectAsStateWithLifecycle()
-    // The typing field: a buffer the user sends (buffered typing), or a mirror of what already
-    // went to the PC (live typing). Owned by the view model, which moves its cursor with the PC's.
-    val typed by vm.echo.collectAsStateWithLifecycle()
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
 
     val touched = rememberTouchedRecently()
     val recent = rememberTouchedRecently(timeoutMs = 10_000L) // the strip and ⤡ fade after this (design §6)
@@ -115,11 +112,6 @@ fun ControlScreen(
 
     DisposableEffect(Unit) {
         onDispose { vm.input.releaseAll() }
-    }
-    // Live typing: the mirror's base may move whenever the keyboard is closed and the user
-    // deals with the PC directly; the field starts empty when it opens again.
-    LaunchedEffect(live, keyboardOpen) {
-        if (!keyboardOpen) vm.clearEcho()
     }
     // While the pad is alone, the navigation bar is hidden stickily: Android lifts its 200 dp limit
     // on system-gesture exclusion only then, so the whole pad keeps its edges. The keyboard gets
@@ -172,8 +164,6 @@ fun ControlScreen(
         }
         if (intent !is PadIntent.TouchMove && intent !is PadIntent.TouchDown) dev.phoneinput.DebugLog.log("intent $intent")
         if (intent is PadIntent.Cancelled) padStolenAt = android.os.SystemClock.uptimeMillis()
-        // A click on the PC moves its cursor or focus to where the field can't follow.
-        if (intent is PadIntent.Click || intent is PadIntent.ButtonDown) vm.clearEcho()
         vm.input.onPadIntent(intent)
     }
 
@@ -240,18 +230,20 @@ fun ControlScreen(
                     maxLines = if (shortScreen) 3 else 5,
                     focusRequester = focusRequester,
                     onFocusChanged = { fieldFocused = it },
-                    onTypingChange = { _, after -> vm.onTypingChange(after) },
+                    onTypingChange = { before, after ->
+                        val accept = vm.onTypingChange(before, after)
+                        if (accept) typed = after
+                        accept
+                    },
                     onSend = {
-                        if (live || typed.text.isEmpty()) {
-                            // Live: the text is already on the PC; this is Enter.
-                            vm.sendEnter()
-                        } else {
+                        if (typed.text.isNotEmpty()) {
                             vm.sendTyped(typed.text)
-                            vm.clearEcho()
+                            typed = TextFieldValue("")
+                        } else {
+                            vm.sendEnter()
                         }
                     },
                     onBackspaceOnEmpty = vm::backspaceOnEmptyField,
-                    live = live,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {

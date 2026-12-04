@@ -12,25 +12,9 @@ desktop app**.
 - **Input injection**: Linux through a virtual `/dev/uinput` device (works on
   X11 and every Wayland compositor, no portal prompt); Windows and macOS
   through the platform's own input API (`enigo`).
-- **Text** goes to the PC as it is typed on the phone, and the PC types it as a
-  keyboard would — through whatever this desktop offers, tried in this order:
-
-  | Session | Text is typed through | Characters |
-  | --- | --- | --- |
-  | Wayland, wlroots compositor (Sway, Hyprland, niri, river, Wayfire, labwc) | the compositor's virtual-keyboard protocol with a fixed keymap (ASCII and the commonest Chinese characters), else pasted | ASCII and common Chinese typed; other text pasted |
-  | Wayland, GNOME 46+ / KDE Plasma 6 / COSMIC | libei through the desktop portal (one "allow remote control" dialog, remembered) | the PC's keyboard layout — ASCII; other text (Chinese…) is pasted when you pause |
-  | Wayland without either, X11 | nothing types as a keyboard | everything is pasted when you pause |
-  | Windows, macOS | the platform's input API | any |
-
-  The wlroots path is this client's own (`src/virtual_keyboard.rs`): real X keysyms
-  (Chromium drops the generic `U0061` spelling of "a"), keycodes below 255, and a
-  keymap that is set once and never changes while the receiver runs — Chromium
-  loses keys for a while after any keymap change, however long one waits. Text the
-  keymap lacks is pasted, with the clipboard's previous content put back afterwards. GNOME/KDE's libei and the pointer fallback are `wdotool-core`.
-  `phone-input-pc info` says which one a machine gets, `phone-input-pc type "text"`
-  tries it, and `phone-input-pc type-pieces a b c` types each argument as the phone
-  sends it — for seeing dropped keys. With *Type live* off in the phone's settings, the phone
-  buffers the text and sends it whole instead (by paste, or key by key).
+- **Text** arrives by way of the clipboard: the phone (by default) sends text
+  as *clipboard + paste*, which is exact for every character; typed text
+  (`Text` events) is pasted the same way.
 - **Gestures** map to what the compositor would do for its own touchpad (see
   the table below); the combos are the usual ones and may need adjusting to
   your window manager's keybindings.
@@ -54,8 +38,6 @@ listen for it).
 ```
 phone-input-pc          # terminal
 phone-input-pc-gui      # window + tray
-phone-input-pc info     # how text will be typed here, and whether mouse/keys have a device
-phone-input-pc type "Hello"   # types into the focused window, as the phone would
 ```
 
 It prints the pairing QR code, then logs the phones that pair and connect.

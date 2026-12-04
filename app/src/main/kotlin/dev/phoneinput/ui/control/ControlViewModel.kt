@@ -2,7 +2,6 @@
 package dev.phoneinput.ui.control
 
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,13 +12,11 @@ import dev.phoneinput.data.PcDevice
 import dev.phoneinput.data.RemoteRepository
 import dev.phoneinput.data.Settings
 import dev.phoneinput.feature.remote.InputController
-import dev.phoneinput.feature.remote.KEYS_OUTSIDE_THE_FIELD
 import dev.phoneinput.feature.remote.KeyButton
 import dev.phoneinput.feature.remote.RemoteAccess
 import dev.phoneinput.feature.remote.TypingState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,13 +41,6 @@ class ControlViewModel(
     val mods: StateFlow<List<String>> = _mods.asStateFlow()
 
     val input = InputController(repo.sinkFor(pcId) { access.value = it })
-
-    /** Text goes to the PC as it is typed ([Settings.liveText]). */
-    val live: StateFlow<Boolean> = combine(settings, device) { s, d -> s.liveText && d?.online == true }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    /** The typing field: the buffer to send, or the mirror of what went to the PC (see [live]). */
-    val echo = MutableStateFlow(TextFieldValue(""))
 
     init {
         viewModelScope.launch {
@@ -93,32 +83,12 @@ class ControlViewModel(
     }
 
     fun press(key: KeyButton) {
-        val liveNow = live.value
-        if (liveNow && !key.isShortcut && (key.key == "left" || key.key == "right") && input.mods.isEmpty()) {
-            // Live: ← and → move the PC's cursor one character, as they move the field's.
-            val field = echo.value
-            val from = if (key.key == "right") field.selection.max else field.selection.min
-            val to = input.liveArrow(key.key == "right", from, field.text.length)
-            if (to == null) {
-                clearEcho()
-            } else {
-                echo.value = field.copy(selection = TextRange(to))
-            }
-        } else {
-            if (key.isShortcut) input.shortcut(key.key) else input.key(key.key)
-            if (liveNow && key.key in KEYS_OUTSIDE_THE_FIELD) clearEcho()
-        }
+        if (key.isShortcut) input.shortcut(key.key) else input.key(key.key)
         _mods.value = input.mods
     }
 
-    /** Empties the field; with live typing, the PC's cursor is where the mirror starts again. */
-    fun clearEcho() {
-        echo.value = TextFieldValue("")
-        input.resetLive()
-    }
-
     /**
-     * "发送" with live typing off: the whole buffer goes to the PC (design §7.5, buffered typing).
+     * "发送": the whole buffer goes to the PC (design §7.5, buffered typing).
      * Characters the PC must type one key at a time (see [InputController.typedPieces])
      * are paced, as a PC types them no faster than a person would.
      */
@@ -143,18 +113,15 @@ class ControlViewModel(
         }
     }
 
-    /** A change of the typing field: sent to the PC as it is when typing live. Returns whether the field takes it. */
-    fun onTypingChange(after: TextFieldValue): Boolean {
-        val result = input.onTypingChange(echo.value.toTypingState(), after.toTypingState(), live = live.value)
+    /** A change of the typing field. Returns whether the field should take the new value. */
+    fun onTypingChange(before: TextFieldValue, after: TextFieldValue): Boolean {
+        val result = input.onTypingChange(before.toTypingState(), after.toTypingState())
         _mods.value = input.mods
-        if (!result.asShortcut) echo.value = after
         return !result.asShortcut
     }
 
-    /** Enter on the PC; the field starts again from the line or field that opens. */
     fun sendEnter() {
         input.sendEnter()
-        if (live.value) clearEcho()
         _mods.value = input.mods
     }
 
@@ -203,6 +170,5 @@ fun TextFieldValue.toTypingState(): TypingState {
         text = text,
         compositionStart = range?.min ?: -1,
         compositionEnd = if (range != null) range.max else -1,
-        cursor = selection.max,
     )
 }

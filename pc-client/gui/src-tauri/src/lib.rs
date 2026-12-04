@@ -168,7 +168,6 @@ pub fn run() {
                 }
                 let _ = handle.emit("ready", ());
                 let _ = handle.emit("notice", receiver.note_public(Notice::now(format!("This PC is \"{}\"; scan the code with Phone Input on the phone.", receiver.device_name()))));
-                let _ = handle.emit("notice", receiver.note_public(Notice::now(format!("Text is typed through {}.", receiver.text_input()))));
                 // The window opens once the receiver is up, so the QR code is there at once.
                 show_window(&handle);
                 let mut events = receiver.node().events();

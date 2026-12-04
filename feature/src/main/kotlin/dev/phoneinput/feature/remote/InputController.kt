@@ -37,85 +37,12 @@ interface RemoteSink {
 data class TypingResult(val edit: TypingEdit, val asShortcut: Boolean)
 
 /**
- * Keys after which the PC's text or cursor is somewhere the phone's field can't follow:
- * focus changes, jumps within or across lines, and the editing shortcuts.
- */
-val KEYS_OUTSIDE_THE_FIELD: Set<String> = setOf(
-    "escape", "tab", "up", "down", "home", "end", "page_up", "page_down", "enter",
-    "copy", "paste", "cut", "undo", "redo", "select_all", "delete", "task_view",
-)
-
-/**
  * Turns what the UI collected into protocol messages, and keeps what must
  * pair up in order: latched modifiers, and a mouse button that is held
  * until it is released — even if the gesture that held it is cancelled.
  */
 class InputController(private val sink: RemoteSink) {
     private val latched = LinkedHashSet<String>()
-
-    /** Live typing: what the PC has from the mirror's base (see [LiveTyping]). */
-    var pcText: String = ""
-        private set
-
-    /** Live typing: where the PC's cursor is in [pcText]. */
-    var pcCursor: Int = 0
-        private set
-
-    /** Live typing: the field was cleared, so the base is wherever the PC's cursor is now. */
-    fun resetLive() {
-        pcText = ""
-        pcCursor = 0
-    }
-
-    /**
-     * Live typing: the keys that make the PC's text and cursor match the field's
-     * committed text and cursor, sent in order.
-     *
-     * One change is not made: an IME that takes the text it had just committed back
-     * into its composition (Sogou and Baidu re-compose a sentence from its start) shows
-     * it as composing, not gone. The PC keeps that text until the composition commits,
-     * and only what the commit adds is typed — instead of deleting and retyping it.
-     */
-    fun sendLive(after: TypingState) {
-        val target = after.committedText()
-        val recomposing = after.composing &&
-            target.length < pcText.length && pcText.startsWith(target) &&
-            after.compositionStart == target.length
-        if (recomposing) {
-            latched.clear()
-            return
-        }
-        val typing = LiveTyping(pcText, target, pcCursor, after.committedCursor())
-        for (step in typing.steps) sendStep(step)
-        pcText = target
-        pcCursor = typing.cursor
-        latched.clear()
-    }
-
-    private fun sendStep(step: LiveTyping.Step) {
-        when (step) {
-            is LiveTyping.Step.Backspace -> repeat(step.count) { sink.key("backspace", emptyList()) }
-            is LiveTyping.Step.Delete -> repeat(step.count) { sink.key("delete", emptyList()) }
-            is LiveTyping.Step.Move -> {
-                val key = if (step.right) "right" else "left"
-                repeat(step.count) { sink.key(key, emptyList()) }
-            }
-            is LiveTyping.Step.Type -> for (piece in TextChunker.chunk(step.text)) sink.text(piece)
-        }
-    }
-
-    /**
-     * Live typing: the ← and → keys move the PC's cursor one character, as they move the
-     * field's; returns where the field's cursor is now, or `null` when it left the field
-     * (the mirror's base must move: the field is cleared).
-     */
-    fun liveArrow(right: Boolean, cursor: Int, textLength: Int): Int? {
-        val target = if (right) cursor + 1 else cursor - 1
-        if (target < 0 || target > textLength) return null
-        sink.key(if (right) "right" else "left", emptyList())
-        pcCursor = target
-        return target
-    }
 
     /** Modifiers latched for the next key, in the order they were latched. */
     val mods: List<String> get() = latched.toList()
@@ -177,18 +104,13 @@ class InputController(private val sink: RemoteSink) {
     // ---- Keyboard ----
 
     /**
-     * A change of the typing field. Buffered typing (design §7.5): nothing
-     * goes to the PC until [sendTyped]. The one exception is a latched
-     * modifier plus a single letter or digit, which is a shortcut (`Ctrl+C`):
-     * it is sent as a key at once and the field keeps its old text
-     * ([TypingResult.asShortcut]).
-     *
-     * Live typing ([live], the default): the change itself goes to the PC at
-     * once, as the keys that make it — Backspaces for what was deleted, then
-     * the text added (committed text only: the pinyin an IME is still
-     * composing stays here) — and the field is an echo of what was sent.
+     * A change of the typing field. The field is a buffer: nothing goes to
+     * the PC until [sendTyped] (design §7.5, buffered typing). The one
+     * exception is a latched modifier plus a single letter or digit, which is
+     * a shortcut (`Ctrl+C`): it is sent as a key at once and the field keeps
+     * its old text ([TypingResult.asShortcut]).
      */
-    fun onTypingChange(before: TypingState, after: TypingState, live: Boolean = false): TypingResult {
+    fun onTypingChange(before: TypingState, after: TypingState): TypingResult {
         // Judged on the raw text, composing or not: with a Chinese IME, "t" after
         // a latched Ctrl arrives as composing pinyin, and the shortcut must still go out.
         val raw = typingDiff(before.text, after.text)
@@ -198,7 +120,6 @@ class InputController(private val sink: RemoteSink) {
             latched.clear()
             return TypingResult(edit, asShortcut = true)
         }
-        if (live) sendLive(after)
         return TypingResult(edit, asShortcut = false)
     }
 
@@ -212,23 +133,14 @@ class InputController(private val sink: RemoteSink) {
         latched.clear()
     }
 
-    /**
-     * Presses a named key (`esc`, `tab`, `left`…); the latched modifiers go with it and are
-     * consumed. [KEYS_OUTSIDE_THE_FIELD] move the PC's cursor to a place the field can't
-     * know, or change its text some other way: the field is cleared afterwards, so that
-     * the mirror starts again from wherever the PC is ([resetLive]).
-     */
+    /** Presses a named key (`esc`, `tab`, `left`…); the latched modifiers go with it and are consumed. */
     fun key(name: String) {
         sink.key(name, latched.toList())
         latched.clear()
-        if (name in KEYS_OUTSIDE_THE_FIELD) resetLive()
     }
 
     /** A named shortcut (`copy`, `paste`): sent with no modifiers, whatever is latched. */
-    fun shortcut(name: String) {
-        sink.key(name, emptyList())
-        if (name in KEYS_OUTSIDE_THE_FIELD) resetLive()
-    }
+    fun shortcut(name: String) = sink.key(name, emptyList())
 
     /** The IME's Send: Enter with the latched modifiers, then they are consumed. */
     fun sendEnter() {

@@ -15,7 +15,6 @@
     <string name="action_close_keyboard">收起键盘</string>
     <string name="action_back_to_computers">返回电脑列表</string>
     <string name="type_placeholder">在 %1$s 上输入…</string>
-    <string name="type_placeholder_live">边打边上屏到 %1$s…</string>
     <string name="type_a11y">在 %1$s 上输入的文本框</string>
     <string name="modifier_hint">点按锁定，下一个按键生效</string>
     <string name="a11y_modifier_latched">%1$s 已锁定，下一个按键生效</string>
@@ -72,8 +71,6 @@
     <string name="settings_handedness_left">左手</string>
     <string name="settings_traditional_scroll">滚动方向像鼠标滚轮</string>
     <string name="settings_traditional_scroll_desc">双指上滑 = 向上滚动（传统滚轮方向）。关闭则内容跟随手指，像手机屏幕一样。</string>
-    <string name="settings_live_text">实时上屏</string>
-    <string name="settings_live_text_desc">打什么电脑上就出什么，回车键就是电脑的回车。关闭则先在手机里打好，按发送再整段发过去。</string>
     <string name="settings_paste_text">发送时用粘贴</string>
     <string name="settings_paste_text_desc">把文本写进电脑剪贴板后按 Ctrl+V，任何字符都不漏。关闭则逐字键入，用于禁止粘贴的应用。</string>
     <string name="settings_haptics">触觉反馈</string>
@@ -90,7 +87,7 @@
     <string name="help_keyboard_title">键盘</string>
     <string name="help_keyboard_body">触控板角落的按钮呼出键盘；输入法自带的收起按钮或左上角返回箭头收起。点按 Ctrl / Alt / Shift / Win 可锁定给下一个按键（点 Ctrl 再按 t = Ctrl+T）。输入框为空时按退格 = 电脑上退格。回车在按键行末尾。返回箭头回到电脑列表。</string>
     <string name="help_paste_title">发送文字</string>
-    <string name="help_paste_body">默认实时上屏：这里打什么，电脑上就出什么（电脑像键盘一样键入；它打不出的字符，例如 GNOME、KDE 上的中文，会在你停顿时粘贴一次）。输入框是电脑上这段文字的镜像：退格、删除、点输入框里的位置移动光标，电脑上同步发生；← → 两个键也带着电脑的光标走。输入法的发送键 = 电脑回车。回车、Tab、Esc、方向键的上下翻页、点触控板、关闭键盘之后输入框会清空——电脑上的光标到了输入框跟不到的地方，镜像从那里重新开始；此时退格仍是电脑上的退格。设置里关闭「实时上屏」则输入框只做缓冲，「发送」整段发过去。</string>
+    <string name="help_paste_body">输入框只做缓冲。「发送」把文字写进电脑剪贴板并粘贴（任何字符都不漏）；在设置里关闭「发送时用粘贴」则改为逐字键入。</string>
     <string name="settings_about">关于</string>
     <string name="settings_about_text">手机输入 %1$s · 基于 NectarLink · GPL-3.0-or-later</string>
     <string name="settings_back">返回</string>

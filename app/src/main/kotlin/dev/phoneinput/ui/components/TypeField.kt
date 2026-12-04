@@ -44,9 +44,8 @@ fun TypeField(
     onTypingChange: (before: TextFieldValue, after: TextFieldValue) -> Boolean,
     onSend: () -> Unit,
     onBackspaceOnEmpty: () -> Unit,
-    live: Boolean = false,
 ) {
-    val placeholder = stringResource(if (live) R.string.type_placeholder_live else R.string.type_placeholder, device.name)
+    val placeholder = stringResource(R.string.type_placeholder, device.name)
     val a11y = stringResource(R.string.type_a11y, device.name)
     OutlinedTextField(
         value = typed,

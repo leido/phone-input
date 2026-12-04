@@ -15,7 +15,7 @@ Section: utils
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: leido
-Depends: libc6, libwayland-client0, libxkbcommon0
+Depends: libc6
 Description: Phone Input for PC: takes touchpad and keyboard input from the Phone Input Android app
  Uses the NectarLink protocol (GPL-3.0-or-later app; MPL-2.0 core). Shows a pairing
  QR code in the terminal. Members of the `input` group may inject input.

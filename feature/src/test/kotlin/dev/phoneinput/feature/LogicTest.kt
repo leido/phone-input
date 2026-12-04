@@ -2,7 +2,6 @@
 package dev.phoneinput.feature
 
 import dev.phoneinput.feature.remote.InputController
-import dev.phoneinput.feature.remote.LiveTyping
 import dev.phoneinput.feature.remote.RemoteSink
 import dev.phoneinput.feature.remote.TextChunker
 import dev.phoneinput.feature.remote.TypingState
@@ -20,7 +19,6 @@ import dev.phoneinput.feature.touchpad.TouchpadGestureLogic
 import dev.phoneinput.feature.touchpad.TouchpadParams
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -247,132 +245,6 @@ class InputControllerTest {
         assertTrue("nothing goes out per keystroke", sink.calls.isEmpty())
     }
 
-    @Test fun liveTypingSendsEachChangeAsItHappens() {
-        c.onTypingChange(TypingState.Empty, TypingState("hi"), live = true)
-        assertEquals(listOf("text:hi"), sink.calls)
-        assertEquals(2, c.pcCursor)
-        // An autocorrect: "teh" before, "the" after — Backspaces for what went, then the word.
-        c.resetLive()
-        c.onTypingChange(TypingState.Empty, TypingState("teh"), live = true)
-        sink.calls.clear()
-        c.onTypingChange(TypingState("teh"), TypingState("the"), live = true)
-        assertEquals(listOf("key:backspace:", "key:backspace:", "text:he"), sink.calls)
-        assertEquals(3, c.pcCursor)
-    }
-
-    @Test fun liveTypingLeavesComposingTextHere() {
-        c.onTypingChange(TypingState.Empty, TypingState("n", 0, 1), live = true)
-        c.onTypingChange(TypingState("n", 0, 1), TypingState("ni", 0, 2), live = true)
-        assertTrue("pinyin while composing goes nowhere", sink.calls.isEmpty())
-        sink.calls.clear()
-        c.onTypingChange(TypingState("ni", 0, 2), TypingState("你"), live = true)
-        assertEquals(listOf("text:你"), sink.calls)
-    }
-
-    @Test fun liveTypingStillTakesLatchedModifierAsShortcut() {
-        c.toggleMod("ctrl")
-        val r = c.onTypingChange(TypingState.Empty, TypingState("c"), live = true)
-        assertTrue(r.asShortcut)
-        assertEquals(listOf("key:c:ctrl"), sink.calls)
-    }
-
-    @Test fun liveTypingSplitsLongTextIntoPiecesOfAtMost256Bytes() {
-        val text = "a".repeat(300)
-        c.onTypingChange(TypingState.Empty, TypingState(text), live = true)
-        assertEquals(listOf("text:" + "a".repeat(256), "text:" + "a".repeat(44)), sink.calls)
-    }
-
-    // ---- Live typing: the field as a mirror (LiveTyping) ----
-
-    private fun plan(old: String, new: String, pcCursor: Int = old.length, cursor: Int = new.length) =
-        LiveTyping(old, new, pcCursor, cursor)
-
-    @Test fun liveTypingAtTheEndTypes() {
-        val p = plan("hell", "hello")
-        assertEquals(listOf(LiveTyping.Step.Type("o")), p.steps)
-        assertEquals(5, p.cursor)
-    }
-
-    @Test fun liveBackspaceIsABackspace() {
-        val p = plan("abc", "ab")
-        assertEquals(listOf(LiveTyping.Step.Backspace(1)), p.steps)
-        assertEquals(2, p.cursor)
-        assertEquals(1, (plan("a😀", "a").steps[0] as LiveTyping.Step.Backspace).count)
-    }
-
-    @Test fun liveForwardDeleteIsADelete() {
-        val p = plan("abc", "bc", pcCursor = 0, cursor = 0)
-        assertEquals(listOf(LiveTyping.Step.Delete(1)), p.steps)
-        assertEquals(0, p.cursor)
-    }
-
-    @Test fun liveAutocorrectBackspacesOverTheWordThenTypes() {
-        val p = plan("teh", "the")
-        assertEquals(listOf(LiveTyping.Step.Backspace(2), LiveTyping.Step.Type("he")), p.steps)
-        assertEquals(3, p.cursor)
-    }
-
-    @Test fun liveTapMovesThePcCursor() {
-        val p = plan("abc", "abc", pcCursor = 3, cursor = 1)
-        assertEquals(listOf(LiveTyping.Step.Move(right = false, count = 2)), p.steps)
-        assertEquals(1, p.cursor)
-    }
-
-    @Test fun liveTypingInTheMiddleMovesDeletesAndTypes() {
-        // "abc" with the PC's cursor after "a"; the user typed "X" there.
-        val p = plan("abc", "aXbc", pcCursor = 1, cursor = 2)
-        assertEquals(listOf(LiveTyping.Step.Type("X")), p.steps)
-        assertEquals(2, p.cursor)
-    }
-
-    @Test fun liveReplacingASelectionBackspacesFromTheEnd() {
-        // "abc", "bc" selected (cursor at its end), "d" typed.
-        val p = plan("abc", "ad", pcCursor = 3, cursor = 2)
-        assertEquals(listOf(LiveTyping.Step.Backspace(2), LiveTyping.Step.Type("d")), p.steps)
-    }
-
-    @Test fun liveReplacingInTheMiddleWhenTheCursorWasElsewhere() {
-        // PC cursor at the end of "abc"; the user tapped after "a" and the IME replaced "b" with "xy".
-        val p = plan("abc", "axy c".replace(" ", ""), pcCursor = 3, cursor = 3)
-        assertEquals(listOf(LiveTyping.Step.Move(right = false, count = 2), LiveTyping.Step.Delete(1), LiveTyping.Step.Type("xy")), p.steps)
-    }
-
-    @Test fun liveComposingStaysHereAndTheCommitArrivesWhole() {
-        // "abc" committed, "nih" composing at the end: nothing goes out.
-        // Typing "nih" after "abc" sends nothing; the candidate then adds to what the PC has.
-        c.onTypingChange(TypingState.Empty, TypingState("abc"), live = true)
-        c.onTypingChange(TypingState("abc"), TypingState("abcnih", 3, 6, cursor = 6), live = true)
-        c.onTypingChange(TypingState("abcnih", 3, 6, cursor = 6), TypingState("abcni", 3, 5, cursor = 5), live = true)
-        assertEquals(listOf("text:abc"), sink.calls)
-        c.onTypingChange(TypingState("abcni", 3, 5, cursor = 5), TypingState("abc你好", cursor = 5), live = true)
-        assertEquals(listOf("text:abc", "text:你好"), sink.calls)
-        assertEquals("abc你好", c.pcText)
-        assertEquals(5, c.pcCursor)
-    }
-
-    @Test fun liveImeRecomposingCommittedTextKeepsItOnThePc() {
-        // "你好" is committed; the IME then takes it back into a composition of "你好世界".
-        c.onTypingChange(TypingState.Empty, TypingState("你好"), live = true)
-        sink.calls.clear()
-        c.onTypingChange(TypingState("你好"), TypingState("你好世界", 0, 4, cursor = 4), live = true)
-        assertTrue("nothing deleted while the IME re-composes", sink.calls.isEmpty())
-        assertEquals("你好", c.pcText)
-        // The commit types only what was added.
-        c.onTypingChange(TypingState("你好世界", 0, 4, cursor = 4), TypingState("你好世界", cursor = 4), live = true)
-        assertEquals(listOf("text:世界"), sink.calls)
-        assertEquals("你好世界", c.pcText)
-        // Taking "世界" back to compose it, then cancelling it: nothing, then its deletion.
-        c.onTypingChange(TypingState("你好世界"), TypingState("你好世界", 2, 4, cursor = 4), live = true)
-        assertEquals(listOf("text:世界"), sink.calls)
-        c.onTypingChange(TypingState("你好世界", 2, 4, cursor = 4), TypingState("你好", cursor = 2), live = true)
-        assertEquals(listOf("text:世界", "key:backspace:", "key:backspace:"), sink.calls)
-        assertEquals("你好", c.pcText)
-    }
-
-    @Test fun liveNoChangeSendsNothing() {
-        assertTrue(plan("abc", "abc").steps.isEmpty())
-    }
-
     @Test fun sendTypedSendsAsciiAsOnePieceAndClearsModifiers() {
         c.toggleMod("ctrl")
         c.onTypingChange(TypingState.Empty, TypingState("hello"))
@@ -393,26 +265,6 @@ class InputControllerTest {
 
     @Test fun typedPiecesDropsControlCharacters() {
         assertEquals(listOf("a", "你"), c.typedPieces("a\n你\u0000"))
-    }
-
-    @Test fun liveArrowsMoveThePcCursorAndReportLeavingTheField() {
-        c.onTypingChange(TypingState.Empty, TypingState("abc"), live = true)
-        sink.calls.clear()
-        assertEquals(2, c.liveArrow(right = false, cursor = 3, textLength = 3))
-        assertEquals(2, c.pcCursor)
-        assertEquals(listOf("key:left:"), sink.calls)
-        assertNull(c.liveArrow(right = true, cursor = 3, textLength = 3))
-    }
-
-    @Test fun liveKeysThatLeaveTheFieldResetTheBase() {
-        c.onTypingChange(TypingState.Empty, TypingState("abc"), live = true)
-        c.key("tab")
-        assertEquals(0, c.pcCursor)
-        c.onTypingChange(TypingState.Empty, TypingState("abc"), live = true)
-        c.key("left")
-        assertEquals(3, c.pcCursor)
-        c.shortcut("paste")
-        assertEquals(0, c.pcCursor)
     }
 
     @Test fun latchedModifierPlusTwoLettersStaysInTheBuffer() {
