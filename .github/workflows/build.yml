@@ -140,11 +140,16 @@ jobs:
           workspaces: pc-client/Cargo.lock
           key: ${{ matrix.target }}
 
-      - name: Cross toolchain for Linux aarch64
+      # libxkbcommon-dev: what the Wayland input path links (wayland.rs; wayland itself
+      # is loaded at run time). The aarch64 build needs the arm64 library to link against:
+      # arm64 packages come from the ports archive, so the amd64 image's sources are
+      # pinned to amd64 first, then the ports archive is added for arm64.
+      - name: libxkbcommon (Linux)
+        if: runner.os == 'Linux' && matrix.target == 'x86_64-unknown-linux-gnu'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
+
+      - name: libxkbcommon for aarch64 (Linux)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
-        # The aarch64 target's linker, and libxkbcommon for it to link against (the Wayland
-        # input protocols, wayland.rs: wayland itself is loaded at run time, xkbcommon is not).
-        # arm64 packages come from the ports archive, so the amd64 one is marked as such first.
         run: |
           sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
           sudo dpkg --add-architecture arm64
