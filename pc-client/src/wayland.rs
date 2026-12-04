@@ -23,14 +23,15 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::virtual_keyboard::VirtualKeyboard;
 use wdotool_core::backend::detector::{self, BackendKind, Environment};
 use wdotool_core::{Backend, KeyDirection, MouseButton};
 
 /// How text is typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEngine {
-    /// `zwp_virtual_keyboard_v1`: a keymap is made for the characters at hand, so every
-    /// character arrives.
+    /// `zwp_virtual_keyboard_v1` with this app's own keymap (`virtual_keyboard.rs`):
+    /// a slot per character, so every character arrives.
     VirtualKeyboard,
     /// libei: the compositor's own keymap decides what can be typed.
     Libei,
@@ -52,22 +53,25 @@ async fn build(kind: BackendKind) -> wdotool_core::Result<Arc<dyn Backend>> {
     detector::build(&Environment::detect(), Some(kind)).await.map(Arc::from)
 }
 
-/// The wlroots backend, but only if the compositor gave it a virtual keyboard: the
+/// The wlroots backend, but only if the compositor gave it a virtual pointer: the
 /// connection itself also succeeds on compositors without the protocols (KDE, GNOME),
-/// which report no text input then.
-async fn virtual_keyboard() -> Option<Arc<dyn Backend>> {
+/// which report no pointer then.
+async fn virtual_pointer() -> Option<Arc<dyn Backend>> {
     let backend = build(BackendKind::WlrProtocols).await.ok()?;
-    backend.capabilities().text_input.then_some(backend)
+    backend.capabilities().pointer_move_relative.then_some(backend)
 }
 
-/// The session's Wayland input path, connected on first use and kept.
+/// The session's Wayland input paths, connected on first use and kept: the virtual
+/// keyboard for text and navigation keys, and (for libei, or where uinput is not this
+/// user's) a `wdotool` backend for the pointer and named keys.
 pub struct Wayland {
-    engine: Mutex<Option<Result<Ready, String>>>,
+    keyboard: VirtualKeyboard,
+    backend: Mutex<Option<Result<Ready, String>>>,
 }
 
 impl Wayland {
     pub fn new() -> Self {
-        Self { engine: Mutex::new(None) }
+        Self { keyboard: VirtualKeyboard::new(), backend: Mutex::new(None) }
     }
 
     /// Whether a Wayland socket is there to connect to at all.
@@ -103,14 +107,14 @@ impl Wayland {
     }
 
     /// Whether text can be typed as a keyboard in this session, as far as can be told
-    /// without the portal's consent dialog: a wlroots compositor's protocols, or a
+    /// without the portal's consent dialog: a wlroots compositor's protocol, or a
     /// portal that speaks libei.
     pub async fn typing_possible() -> Option<TextEngine> {
         if !Self::session_is_wayland() {
             return None;
         }
         Self::ensure_display_name();
-        if virtual_keyboard().await.is_some() {
+        if VirtualKeyboard::new().available() {
             return Some(TextEngine::VirtualKeyboard);
         }
         if Self::portal_speaks_libei().await {
@@ -119,11 +123,12 @@ impl Wayland {
         None
     }
 
-    /// The engine in use, connecting on the first call. With libei that first call is
-    /// the portal's consent dialog ("Allow Phone Input to remote control this
-    /// desktop?"), once; a refusal is kept for the life of the process.
+    /// The `wdotool` backend for pointer and named keys, connecting on the first call:
+    /// libei where the portal speaks it (that first call is its consent dialog, "Allow
+    /// Phone Input to remote control this desktop?", once), else the wlroots pointer.
+    /// A failure is kept for the life of the process.
     fn ready(&self) -> Result<Ready, String> {
-        let mut slot = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.backend.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(result) = &*slot {
             return match result {
                 Ok(ready) => Ok(ready.clone()),
@@ -135,22 +140,15 @@ impl Wayland {
                 return Err("not a Wayland session".to_owned());
             }
             Self::ensure_display_name();
-            match virtual_keyboard().await {
+            if Self::portal_speaks_libei().await {
+                return match build(BackendKind::Libei).await {
+                    Ok(backend) => Ok((TextEngine::Libei, backend)),
+                    Err(e) => Err(format!("libei through the desktop portal: {e}")),
+                };
+            }
+            match virtual_pointer().await {
                 Some(backend) => Ok((TextEngine::VirtualKeyboard, backend)),
-                None => {
-                    let wlr = "no virtual-keyboard protocol";
-                    tracing::debug!("no wlroots virtual-keyboard protocol: {wlr}");
-                    // The portal's dialog is worth opening only where the portal speaks libei.
-                    if !Self::portal_speaks_libei().await {
-                        return Err(format!(
-                            "the compositor offers neither the wlroots virtual-input protocols nor libei ({wlr})"
-                        ));
-                    }
-                    match build(BackendKind::Libei).await {
-                        Ok(backend) => Ok((TextEngine::Libei, backend)),
-                        Err(e) => Err(format!("libei through the desktop portal: {e}")),
-                    }
-                }
+                None => Err("the compositor offers neither libei nor the wlroots virtual-pointer protocol".to_owned()),
             }
         });
         *slot = Some(result.clone());
@@ -158,45 +156,50 @@ impl Wayland {
     }
 
     /// Types [text] as a keyboard would, into the window that has the focus. `Ok(false)`:
-    /// this engine can't type these characters (libei, with text outside the PC's
+    /// this session can't type these characters (libei, with text outside the PC's
     /// layout), so the text should go by the clipboard instead.
     pub fn type_text(&self, text: &str) -> Result<bool, String> {
-        let (engine, _) = self.ready()?;
-        if !Self::types(engine, text) {
-            return Ok(false);
-        }
-        // Newlines and tabs are keys, not characters.
-        let mut run = String::new();
-        for c in text.chars() {
-            let key = match c {
-                '\n' | '\r' => Some("Return"),
-                '\t' => Some("Tab"),
-                _ => None,
-            };
-            if let Some(key) = key {
-                self.type_run(run.clone())?;
-                run.clear();
-                self.key(key, KeyDirection::PressRelease)?;
-            } else {
-                run.push(c);
+        let typed = if self.keyboard.available() {
+            self.keyboard.type_text(text)?;
+            true
+        } else {
+            let (engine, backend) = self.ready()?;
+            if !Self::types(engine, text) {
+                return Ok(false);
             }
-        }
-        self.type_run(run)?;
-        Ok(true)
+            // Newlines and tabs are keys, not characters.
+            let mut run = String::new();
+            for c in text.chars() {
+                let key = match c {
+                    '\n' | '\r' => Some("Return"),
+                    '\t' => Some("Tab"),
+                    _ => None,
+                };
+                if let Some(key) = key {
+                    self.type_run(backend.clone(), &run)?;
+                    run.clear();
+                    self.call(backend.clone(), |b| async move { b.key(key, KeyDirection::PressRelease).await })?;
+                } else {
+                    run.push(c);
+                }
+            }
+            self.type_run(backend, &run)?;
+            true
+        };
+        Ok(typed)
     }
 
-    fn type_run(&self, run: String) -> Result<(), String> {
+    fn type_run(&self, backend: Arc<dyn Backend>, run: &str) -> Result<(), String> {
         if run.is_empty() {
             return Ok(());
         }
-        self.call(move |backend| async move { backend.type_text(&run, Duration::ZERO).await })
+        let run = run.to_owned();
+        self.call(backend, |b| async move { b.type_text(&run, Duration::ZERO).await })
     }
 
     /// Whether [engine] can type every character of [text].
     pub fn types(engine: TextEngine, text: &str) -> bool {
         text.chars().all(|c| match engine {
-            // The keymap is made for the text; control characters other than the two
-            // handled as keys have no keysym.
             TextEngine::VirtualKeyboard => !c.is_control() || c == '\n' || c == '\r' || c == '\t',
             // The compositor's keymap is the PC's layout: ASCII is on every one of them.
             TextEngine::Libei => (' '..='~').contains(&c) || c == '\n' || c == '\r' || c == '\t',
@@ -205,35 +208,44 @@ impl Wayland {
 
     /// Presses or releases a key by its X keysym name (`Return`, `Control_L`, `a`…).
     pub fn key(&self, keysym: &str, direction: KeyDirection) -> Result<(), String> {
+        // Navigation keys have slots in the virtual keyboard; modifiers and the rest need a
+        // keymap with them, which the `wdotool` backends bring.
+        if direction == KeyDirection::PressRelease && matches!(keysym, "Return" | "Tab" | "BackSpace" | "Delete" | "Left" | "Right" | "Up" | "Down" | "Home" | "End" | "Prior" | "Next" | "Escape" | "space") && self.keyboard.available() {
+            return self.keyboard.key(keysym);
+        }
+        let (_, backend) = self.ready()?;
         let keysym = keysym.to_owned();
-        self.call(move |backend| async move { backend.key(&keysym, direction).await })
+        self.call(backend, move |b| async move { b.key(&keysym, direction).await })
     }
 
     /// Moves the pointer by whole pixels.
     pub fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), String> {
-        self.call(|backend| async move { backend.mouse_move(dx, dy, false).await })
+        let (_, backend) = self.ready()?;
+        self.call(backend, |b| async move { b.mouse_move(dx, dy, false).await })
     }
 
     /// Scrolls by notches.
     pub fn scroll(&self, dx: i32, dy: i32) -> Result<(), String> {
         // Both protocols carry one wheel notch as 15, as libinput does.
         let (dx, dy) = (dx as f64 * NOTCH, dy as f64 * NOTCH);
-        self.call(move |backend| async move { backend.scroll(dx, dy).await })
+        let (_, backend) = self.ready()?;
+        self.call(backend, move |b| async move { b.scroll(dx, dy).await })
     }
 
     /// Presses or releases a mouse button.
     pub fn button(&self, button: MouseButton, direction: KeyDirection) -> Result<(), String> {
-        self.call(move |backend| async move { backend.mouse_button(button, direction).await })
+        let (_, backend) = self.ready()?;
+        self.call(backend, move |b| async move { b.mouse_button(button, direction).await })
     }
 
     fn call<T: Send + 'static, Fut>(
         &self,
+        backend: Arc<dyn Backend>,
         operation: impl FnOnce(Arc<dyn Backend>) -> Fut,
     ) -> Result<T, String>
     where
         Fut: Future<Output = wdotool_core::Result<T>> + Send + 'static,
     {
-        let (_, backend) = self.ready()?;
         block_on(operation(backend)).map_err(|e| e.to_string())
     }
 

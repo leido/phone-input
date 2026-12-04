@@ -41,6 +41,20 @@ async fn run() -> Result<()> {
                 Err(e) => anyhow::bail!("{e}"),
             };
         }
+        // `type-pieces a b c`: each argument typed as the phone sends it, one piece per
+        // change of its field, as fast as the receiver gets them — for seeing dropped keys.
+        Some("type-pieces") => {
+            let injector = phone_input_pc::inject::Injector::new();
+            for piece in &args[1..] {
+                match injector.type_text(piece) {
+                    Ok(true) => {}
+                    Ok(false) => anyhow::bail!("no way to type {piece:?} as a keyboard in this session"),
+                    Err(e) => anyhow::bail!("{e}"),
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            return Ok(());
+        }
         _ => {}
     }
     let receiver: Arc<Receiver> = Receiver::start_default().await?;

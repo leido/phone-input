@@ -42,6 +42,12 @@ evdev = "0.13"
 wdotool-core = { version = "0.5", default-features = false, features = ["wlroots", "libei"] }
 # To ask the desktop portal whether it speaks libei before any text is typed.
 zbus = { version = "5", default-features = false, features = ["tokio"] }
+# The compositor's virtual-keyboard protocol on wlroots, spoken directly (virtual_keyboard.rs):
+# the keymap is this app's, so text typing is exact and keeps one keymap per session.
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+xkbcommon = { version = "0.9", default-features = false }
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 # Windows and macOS: the platform's own input APIs.

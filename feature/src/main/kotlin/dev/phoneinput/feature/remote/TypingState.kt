@@ -10,6 +10,8 @@ data class TypingState(
     val text: String,
     val compositionStart: Int = -1,
     val compositionEnd: Int = -1,
+    /** Where the field's cursor is (the end of a selection, where typing would go): an index into [text]. */
+    val cursor: Int = text.length,
 ) {
     val composing: Boolean get() = compositionStart >= 0 && compositionEnd > compositionStart
 

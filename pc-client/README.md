@@ -22,8 +22,13 @@ desktop app**.
   | Wayland without either, X11 | nothing types as a keyboard | everything is pasted when you pause |
   | Windows, macOS | the platform's input API | any |
 
-  `phone-input-pc info` says which one a machine gets, and `phone-input-pc type
-  "text"` tries it. With *Type live* off in the phone's settings, the phone
+  The wlroots path is this client's own (`src/virtual_keyboard.rs`): real X keysyms
+  (Chromium drops the generic `U0061` spelling of "a") and one keymap per session
+  that grows as new characters are typed (a key sent before the app has a swapped
+  keymap is lost). GNOME/KDE's libei and the pointer fallback are `wdotool-core`.
+  `phone-input-pc info` says which one a machine gets, `phone-input-pc type "text"`
+  tries it, and `phone-input-pc type-pieces a b c` types each argument as the phone
+  sends it — for seeing dropped keys. With *Type live* off in the phone's settings, the phone
   buffers the text and sends it whole instead (by paste, or key by key).
 - **Gestures** map to what the compositor would do for its own touchpad (see
   the table below); the combos are the usual ones and may need adjusting to

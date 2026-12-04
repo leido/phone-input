@@ -19,6 +19,7 @@ use nectarlink_protocol::messages::{DeviceInfo, DeviceKind};
 
 pub mod inject;
 #[cfg(target_os = "linux")]
+pub mod virtual_keyboard;
 pub mod wayland;
 use inject::{Injector, Key};
 

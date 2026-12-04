@@ -4306,11 +4306,15 @@ dependencies = [
  "nectarlink-core",
  "nectarlink-protocol",
  "qrcode",
+ "rustix",
  "serde",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols-misc",
  "wdotool-core",
+ "xkbcommon 0.9.0",
  "zbus",
 ]
 
