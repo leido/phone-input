@@ -50,7 +50,7 @@ impl std::fmt::Display for TextInput {
         let text = match self {
             TextInput::PlatformApi => "the platform's keyboard API (any character)",
             #[cfg(target_os = "linux")]
-            TextInput::WaylandVirtualKeyboard => "pasted (the virtual keyboard is tried only with PHONEINPUT_TYPE_KEYS=1)",
+            TextInput::WaylandVirtualKeyboard => "a paste (terminals: typed as keys; PHONEINPUT_PASTE=1 or PHONEINPUT_TYPE_KEYS=1 forces one)",
             #[cfg(target_os = "linux")]
             TextInput::WaylandLibei => "libei through the desktop portal (the PC's layout; other text is pasted)",
             TextInput::ClipboardOnly => "clipboard and paste only",
@@ -394,15 +394,9 @@ impl InputPlatform {
             // the platform's API). Otherwise by the clipboard, which is exact everywhere —
             // and, as the phone types along, pasted once per pause rather than once per piece.
             RemoteInput::Text { text } => {
-                // Linux: pasted, like text the keyboard paths can't type. Keystroke injection
-                // through the compositor's virtual keyboard looked right in the protocol trace
-                // but Chromium-based apps lost characters of it, whatever the pacing, so it is
-                // not the default; `PHONEINPUT_TYPE_KEYS=1` tries it.
-                let typed = if cfg!(target_os = "linux") && !std::env::var_os("PHONEINPUT_TYPE_KEYS").is_some() {
-                    Ok(false)
-                } else {
-                    self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text)
-                };
+                // Linux decides per focused app (`wayland.rs`): terminals get keys, the rest
+                // a paste, which Chromium-based apps alone take without losing characters.
+                let typed = self.injector.lock().unwrap_or_else(|e| e.into_inner()).type_text(&text);
                 // Never the text itself (protocol §11): how much, to see it arrive.
                 tracing::debug!("typing {} character(s)", text.chars().count());
                 match typed {

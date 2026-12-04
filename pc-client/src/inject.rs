@@ -140,6 +140,12 @@ impl Injector {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).gesture(gesture)
     }
 
+    /// The session's Wayland input path, on Linux.
+    #[cfg(target_os = "linux")]
+    pub fn wayland(&self) -> Option<std::sync::Arc<crate::wayland::Wayland>> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).wayland_cloned()
+    }
+
     /// Whether mouse and key input have a device to go through.
     pub fn probe(&self) -> Result<(), String> {
         let mut s = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -224,6 +230,11 @@ impl State {
             rem_scroll_y: 0.0,
             switcher: None,
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn wayland_cloned(&self) -> Option<std::sync::Arc<crate::wayland::Wayland>> {
+        self.backend.as_ref().and_then(|b| b.wayland_arc())
     }
 
     fn backend(&mut self) -> Result<&mut Backend, String> {
@@ -389,6 +400,8 @@ impl From<KeyMod> for Key {
 
 #[cfg(target_os = "linux")]
 mod platform {
+    use std::sync::Arc;
+
     use super::Key;
     use crate::wayland::Wayland;
     use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
@@ -401,7 +414,7 @@ mod platform {
     /// uinput in any case, for text uinput can't type.
     pub struct Backend {
         device: Result<VirtualDevice, String>,
-        wayland: Option<Wayland>,
+        wayland: Option<Arc<Wayland>>,
     }
 
     const KEYS: &[KeyCode] = &[
@@ -514,7 +527,7 @@ mod platform {
                 tracing::warn!("no /dev/uinput device ({e}); on a Wayland session the compositor's own protocols are used instead");
                 e
             });
-            let wayland = if Wayland::session_is_wayland() { Some(Wayland::new()) } else { None };
+            let wayland = if Wayland::session_is_wayland() { Some(Arc::new(Wayland::new())) } else { None };
             if device.is_err() && wayland.is_none() {
                 return Err(format!("{} (and not a Wayland session)", device.as_ref().unwrap_err()));
             }
@@ -537,6 +550,11 @@ mod platform {
             Ok(device)
         }
 
+        /// The session's Wayland input path, shared.
+        pub fn wayland_arc(&self) -> Option<std::sync::Arc<Wayland>> {
+            self.wayland.as_ref().map(Arc::clone)
+        }
+
         /// Presses a key by keysym name through the Wayland keyboard; `false` where there is none.
         pub fn key_by_virtual_keyboard(&self, keysym: &str) -> bool {
             self.wayland.as_ref().is_some_and(|w| w.key(keysym, KeyDirection::PressRelease).is_ok())
@@ -544,10 +562,7 @@ mod platform {
 
         /// Types through that path (uinput only has the PC's layout); `Ok(false)` without it.
         pub fn type_text(&self, text: &str) -> Result<bool, String> {
-            match &self.wayland {
-                Some(w) => w.type_text(text),
-                None => Ok(false),
-            }
+            self.wayland.as_ref().map_or(Ok(false), |w| w.type_text(text))
         }
 
         /// Runs on uinput, or on the Wayland protocols when uinput is not this user's.

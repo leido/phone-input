@@ -2,19 +2,14 @@
 //! Linux, wlroots compositors: text through `zwp_virtual_keyboard_v1`.
 //!
 //! The protocol lets a client bring its own keymap, so any character can be a
-//! key. The keymap is set **once**, when the session connects, and never changes
-//! while the receiver runs: navigation keys, printable ASCII and the most common
-//! Chinese characters. A text within it is typed key by key, exactly and at once.
-//! A text outside it is pasted instead (`InputPlatform`): that is the one path every
-//! application on every desktop takes.
+//! key. The keymap starts as navigation keys, printable ASCII and the most common
+//! Chinese characters, and grows when a text brings characters it lacks ([grow]).
 //!
-//! Why not grow the keymap as new characters come, which would type more and
-//! paste less: Chromium (Chrome, Electron) loses keys for a while after a keymap
-//! change — a few changes into a fresh process, however long one waits — and the
-//! characters lost were exactly the user's first words. With a keymap that never
-//! changes, there is nothing to lose. Keys are written as real X keysyms
-//! (`xkb_utf32_to_keysym`), which Chromium insists on, and the keycodes stay
-//! below 255, where every application's tables reach.
+//! Who gets keys and who gets a paste is decided in `wayland.rs`: terminals take
+//! keys (they refuse Ctrl+V), Chromium-based apps get a paste, for they lose
+//! keys of a virtual keyboard however it is driven. Keys are written as real X
+//! keysyms (`xkb_utf32_to_keysym`), which Chromium insists on, and the keycodes
+//! stay below 255, where every application's tables reach.
 
 #![cfg(target_os = "linux")]
 
@@ -138,9 +133,25 @@ impl VirtualKeyboard {
         })
     }
 
+    /// Types [text] into the focused window, growing the keymap for characters it lacks
+    /// (one change for all of them); characters the keymap lacks are typed too.
+    pub fn grow(&self, text: &str) -> Result<(), String> {
+        let names: Vec<String> = text
+            .chars()
+            .filter_map(|c| match c {
+                '\n' | '\r' => Some("Return".to_owned()),
+                '\t' => Some("Tab".to_owned()),
+                c if c.is_control() => None,
+                c => Some(xkb::keysym_get_name(xkb::utf32_to_keysym(c as u32))),
+            })
+            .collect();
+        self.with(|session| session.add_all(&names))?;
+        self.type_text(text)
+    }
+
     /// Types [text] into the focused window: characters as keys of the keymap, newline as
-    /// Return, tab as Tab; other control characters are left out. `Err` for a character
-    /// the keymap lacks (see [covers]): the caller pastes instead.
+    /// Return, tab as Tab; other control characters are left out. Characters the keymap
+    /// lacks are left out too (see [covers] and [grow]).
     pub fn type_text(&self, text: &str) -> Result<(), String> {
         self.with(|session| {
             let mut keycodes = Vec::with_capacity(text.len());
@@ -176,6 +187,29 @@ impl VirtualKeyboard {
 }
 
 impl Session {
+    /// Gives every name in [names] a slot, with one keymap change for all of them (and
+    /// a pause before a key goes out, for the focused app to take the new keymap in).
+    fn add_all(&mut self, names: &[String]) -> Result<(), String> {
+        let missing: Vec<&String> = names.iter().filter(|n| !self.index.contains_key(n.as_str())).collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        // Full: the pre-populated Chinese characters make room (they return as typed).
+        let keep = FIXED.len() + 95;
+        if self.slots.len() + missing.len() > (LAST_KEYCODE - FIRST_KEYCODE + 1) as usize {
+            self.slots.truncate(keep);
+            self.index.retain(|_, code| *code < FIRST_KEYCODE + keep as u32);
+        }
+        for name in &missing {
+            self.slots.push((*name).clone());
+            self.index.insert((*name).clone(), FIRST_KEYCODE + self.slots.len() as u32 - 1);
+        }
+        let slots = self.slots.clone();
+        self.install(&slots)?;
+        self.settle();
+        Ok(())
+    }
+
     /// Uploads the keymap for [slots] and records it.
     fn install(&self, slots: &[String]) -> Result<(), String> {
         let text = keymap_text(slots)?;

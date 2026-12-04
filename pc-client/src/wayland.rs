@@ -159,12 +159,12 @@ impl Wayland {
     /// this session can't type these characters (libei, with text outside the PC's
     /// layout), so the text should go by the clipboard instead.
     pub fn type_text(&self, text: &str) -> Result<bool, String> {
-        // Typed as keys where the keymap has every character; pasted otherwise (see
-        // `virtual_keyboard.rs` for why the keymap does not grow instead).
-        let typed = if self.keyboard.available() && self.keyboard.covers(text) {
-            self.keyboard.type_text(text)?;
-            true
-        } else {
+        // Keys for the apps that take them (see `keys_for_focused_app`); a paste for the rest.
+        if self.keys_for_focused_app() && self.keyboard.available() {
+            self.keyboard.grow(text)?;
+            return Ok(true);
+        }
+        let typed = {
             let (engine, backend) = self.ready()?;
             if !Self::types(engine, text) {
                 return Ok(false);
@@ -197,6 +197,39 @@ impl Wayland {
         }
         let run = run.to_owned();
         self.call(backend, |b| async move { b.type_text(&run, Duration::ZERO).await })
+    }
+
+    /// The compositor's id for the focused window, if it says.
+    pub fn focused_app_id(&self) -> Option<String> {
+        let (_, backend) = self.ready().ok()?;
+        block_on(backend.active_window()).ok().flatten().and_then(|w| w.app_id)
+    }
+
+    /// Whether text for the focused window goes as keys rather than a paste.
+    ///
+    /// Terminals take keys and refuse Ctrl+V; Chromium-based apps take Ctrl+V and lose
+    /// keys of a virtual keyboard. `PHONEINPUT_TYPE_KEYS=1` gives every app keys,
+    /// `PHONEINPUT_PASTE=1` gives every app a paste; `PHONEINPUT_TYPE_APPS` lists the
+    /// app ids (as the compositor names them, substrings) that get keys otherwise.
+    pub fn keys_for_focused_app(&self) -> bool {
+        if std::env::var_os("PHONEINPUT_TYPE_KEYS").is_some() {
+            return true;
+        }
+        if std::env::var_os("PHONEINPUT_PASTE").is_some() {
+            return false;
+        }
+        let app_id = match self.focused_app_id() {
+            Some(app_id) => app_id,
+            None => return false,
+        };
+        let app_id = app_id.to_ascii_lowercase();
+        let terminals: Vec<String> = std::env::var("PHONEINPUT_TYPE_APPS")
+            .unwrap_or_else(|_| TERMINAL_APP_IDS.join(","))
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        terminals.iter().any(|t| app_id.contains(t))
     }
 
     /// Whether [engine] can type every character of [text].
@@ -282,6 +315,13 @@ fn latest_wayland_socket(dir: &std::path::Path) -> Option<String> {
     }
     newest.map(|(_, name)| name)
 }
+
+/// Apps that take keys rather than a paste: terminals, by the ids compositors give them
+/// (matched as substrings, so "kitty" covers "kitty", and "term" the many "*terminal*"s).
+const TERMINAL_APP_IDS: &[&str] = &[
+    "kitty", "foot", "alacritty", "wezterm", "ghostty", "term", "console", "tty", "xterm", "st", "tilix",
+    "terminator", "yakuake", "guake", "kitty", "warp", "tabby", "hyper", "rio", "contour",
+];
 
 /// One wheel notch, in the units `wl_pointer.axis` and libei's scroll carry.
 const NOTCH: f64 = 15.0;

@@ -30,6 +30,17 @@ async fn run() -> Result<()> {
             println!("Text input: {text}");
             let injector = phone_input_pc::inject::Injector::new();
             println!("Mouse and keys: {}", if injector.probe().is_ok() { "ok" } else { "no input device (on Linux: /dev/uinput not writable, and no Wayland input path)" });
+            #[cfg(target_os = "linux")]
+            {
+                use phone_input_pc::inject::Injector;
+                let w = Injector::new().wayland();
+                if let Some(w) = w {
+                    match w.focused_app_id() {
+                        Some(app) => println!("Focused now: {app:?}; text for it goes as {}", if w.keys_for_focused_app() { "keys" } else { "a paste" }),
+                        None => println!("The compositor does not say which window is focused; text goes as a paste."),
+                    }
+                }
+            }
             return Ok(());
         }
         Some("type") => {
